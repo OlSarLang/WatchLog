@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useStore } from './store';
 import { getApiKey } from './lib/tmdb';
 import { refreshLibrary } from './lib/refresh';
-import { useRoute, type RouteName } from './lib/router';
+import { go, useRoute, type RouteName } from './lib/router';
 import { BottomNav, KeyForm, Spinner, Toaster } from './components/ui';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { UpNextPage } from './pages/UpNext';
@@ -17,6 +17,7 @@ import { McuPage } from './pages/Mcu';
 import { PersonPage } from './pages/Person';
 import { FixImportsPage } from './pages/FixImports';
 import { HistoryPage } from './pages/History';
+import { SyncPage } from './pages/Sync';
 import { DropImport } from './components/Backup';
 import { FolderSyncBar } from './components/FolderSync';
 import { initFolderSync } from './lib/folderSync';
@@ -67,6 +68,14 @@ function Onboarding({ onDone }: { onDone: () => void }) {
         </ol>
         <KeyForm onSaved={onDone} />
       </div>
+      <div className="panel onboarding-sync">
+        <p>
+          <b>Already use Watchlog on another device?</b> Copy everything over from it, TMDB key included.
+        </p>
+        <button className="btn block" onClick={() => go('/sync')}>
+          Sync from another device
+        </button>
+      </div>
     </main>
   );
 }
@@ -106,7 +115,17 @@ export default function App() {
       </div>
     );
   }
-  if (!hasKey) return <Onboarding onDone={() => setHasKey(true)} />;
+  if (!hasKey) {
+    if (route.name !== 'sync') return <Onboarding onDone={() => setHasKey(true)} />;
+    return (
+      <>
+        <main>
+          <SyncPage key={route.param} code={route.param} onboarding onKey={() => setHasKey(true)} />
+        </main>
+        <Toaster />
+      </>
+    );
+  }
 
   let page;
   switch (route.name) {
@@ -139,6 +158,9 @@ export default function App() {
       break;
     case 'fix':
       page = <FixImportsPage />;
+      break;
+    case 'sync':
+      page = <SyncPage key={route.param} code={route.param} />;
       break;
     case 'history':
       page = <HistoryPage />;

@@ -203,8 +203,12 @@ export function ProfilePage() {
         </div>
       </div>
 
-      <h2 className="section">Import & backup</h2>
+      <h2 className="section">Sync & import</h2>
       <div className="panel">
+        <button className="btn primary block sync-btn" onClick={() => go('/sync')}>
+          <Icon name="qr" size={18} /> Sync with another device
+        </button>
+        <p className="muted small">Scan a QR code to copy everything between your phone and computer.</p>
         <div className="row">
           <button className="btn primary grow" onClick={() => go('/import')}>
             Import from TV Time
@@ -222,8 +226,8 @@ export function ProfilePage() {
           </button>
         )}
         <p className="muted small">
-          Your data is stored only in this browser. Back it up now and then, and use the backup to copy your data between
-          your phone and computer. Importing a backup <b>merges</b> it with what's already here.
+          Your data is stored only in this browser, so back it up now and then. Importing a backup <b>merges</b> it with
+          what's already here.
         </p>
         <div className="backup-status">{lastBackupText()}</div>
         <div className="row wrap">
