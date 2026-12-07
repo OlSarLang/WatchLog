@@ -334,3 +334,9 @@ export async function getPerson(id: number): Promise<Person> {
     credits: [...byKey.values()].filter((c) => c.title),
   };
 }
+
+/** Guest stars of one episode (the regular cast is on the show page). */
+export async function getEpisodeGuests(showId: number, season: number, episode: number): Promise<CastMember[]> {
+  const r = await tmdb<{ guest_stars?: RawCast[] }>(`/tv/${showId}/season/${season}/episode/${episode}/credits`);
+  return (r.guest_stars ?? []).slice(0, 12).map((c) => ({ id: c.id, name: c.name, profilePath: c.profile_path, role: c.character || '' }));
+}

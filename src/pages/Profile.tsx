@@ -11,6 +11,9 @@ import { getRegion, getRegions, regionName, setRegion } from '../lib/watch';
 import { DEFAULT_PIRATE_URL, getPirateTemplate, setPirateTemplate } from '../lib/pirate';
 import { Icon, KeyForm, PageHeader, ThemeSwitcher } from '../components/ui';
 import { getApiKey } from '../lib/tmdb';
+import { useUnmatched } from '../lib/unmatched';
+import { checkForUpdate } from '../lib/update';
+import { getTileSize, setTileSize, type TileSize } from '../lib/tiles';
 
 /** Current TMDB key: hidden by default, with Show and Copy. */
 function ApiKeyView() {
@@ -74,6 +77,64 @@ function RegionSetting() {
   );
 }
 
+/** Small / Medium / Large posters on the grids. */
+function TileSizeSetting() {
+  const [size, setSize] = useState(getTileSize);
+  const options: [TileSize, string][] = [
+    ['small', 'Small'],
+    ['medium', 'Medium'],
+    ['large', 'Large'],
+  ];
+  return (
+    <div className="row between">
+      <span>Poster size</span>
+      <div className="segmented" role="radiogroup" aria-label="Poster size">
+        {options.map(([id, label]) => (
+          <button
+            key={id}
+            role="radio"
+            aria-checked={size === id}
+            className={size === id ? 'active' : ''}
+            onClick={() => {
+              setTileSize(id);
+              setSize(id);
+            }}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** "Version 2026-12-07 18:30 · 35b3404" + Check for updates. */
+function VersionInfo() {
+  const [state, setState] = useState<'idle' | 'checking' | 'latest' | 'updating' | 'unavailable'>('idle');
+  return (
+    <div className="version-info">
+      <span className="faint small">Version {__APP_VERSION__}</span>
+      <button
+        className="btn small"
+        disabled={state === 'checking' || state === 'updating'}
+        onClick={async () => {
+          setState('checking');
+          try {
+            setState(await checkForUpdate());
+          } catch {
+            setState('unavailable');
+          }
+        }}
+      >
+        {state === 'checking' ? 'Checking…' : 'Check for updates'}
+      </button>
+      {state === 'latest' && <span className="muted small">You have the latest version.</span>}
+      {state === 'updating' && <span className="muted small">Updating… the app reloads in a moment.</span>}
+      {state === 'unavailable' && <span className="muted small">Can't check here. Updates install by themselves when the app opens.</span>}
+    </div>
+  );
+}
+
 function PirateSetting() {
   const [value, setValue] = useState(getPirateTemplate);
   const save = () => {
@@ -121,6 +182,7 @@ export function ProfilePage() {
   const [, setBackupTick] = useState(0);
   const fileRef = useRef<HTMLInputElement>(null);
   const canShare = useMemo(canShareFiles, []);
+  const toFix = useUnmatched((s) => s.items.length);
 
   const stats = useMemo(() => {
     let episodes = 0;
@@ -186,6 +248,11 @@ export function ProfilePage() {
         <button className="btn block" onClick={() => go('/import/letterboxd')}>
           Import movies from Letterboxd
         </button>
+        {toFix > 0 && (
+          <button className="btn block fix-btn" onClick={() => go('/fix')}>
+            Fix unmatched imports <span className="tab-count">{toFix}</span>
+          </button>
+        )}
         <p className="muted small">
           Your data is stored only in this browser. Back it up now and then, and use the backup to copy your data between
           your phone and computer. Importing a backup <b>merges</b> it with what's already here.
@@ -233,6 +300,7 @@ export function ProfilePage() {
       <h2 className="section">Settings</h2>
       <div className="panel">
         <RegionSetting />
+        <TileSizeSetting />
         <PirateSetting />
         <div className="row between">
           <span>TMDB API key</span>
@@ -270,6 +338,7 @@ export function ProfilePage() {
         .<br />
         This product uses the TMDB API but is not endorsed or certified by TMDB.
       </p>
+      <VersionInfo />
     </>
   );
 }

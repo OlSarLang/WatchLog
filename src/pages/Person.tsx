@@ -7,6 +7,7 @@ import { Empty, PageHeader, Poster, ProgressBar, Spinner } from '../components/u
 import { RatingBadge } from '../components/rating';
 import { QuickWatchButton } from '../components/QuickWatch';
 import { initials } from '../components/CastRow';
+import { useStableList } from '../lib/stableList';
 
 type Kind = 'all' | 'movie' | 'tv';
 type Order = 'popular' | 'newest';
@@ -69,6 +70,9 @@ export function PersonPage({ id }: { id: number }) {
     return { shown, seenCount: items.filter((i) => i.started).length, total: items.filter((i) => i.released).length };
   }, [person, kind, order, shows, movies, watched, today]);
 
+  // Marking titles doesn't reorder the list while you're here ("seen first" applies next visit).
+  const shown = useStableList(view?.shown ?? [], (c) => `${c.kind}${c.id}`, `${kind}|${order}`);
+
   if (!person) {
     return (
       <>
@@ -129,11 +133,11 @@ export function PersonPage({ id }: { id: number }) {
         </span>
       </div>
 
-      {!view?.shown.length ? (
+      {!shown.length ? (
         <Empty title="Nothing here" />
       ) : (
         <div className="grid">
-          {view.shown.map((c) => (
+          {shown.map((c) => (
             <a className={`tile${c.seen ? ' seen' : ''}`} key={`${c.kind}${c.id}`} href={`#/${c.kind === 'tv' ? 'show' : 'movie'}/${c.id}`}>
               <Poster
                 path={c.poster}

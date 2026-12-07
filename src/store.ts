@@ -34,6 +34,10 @@ interface State extends AppData {
   deleteList: (id: string) => void;
   /** Add or remove an item ("show:<id>" / "movie:<id>") from a list. */
   setInList: (listId: string, item: string, inList: boolean) => void;
+  /** Private note on a show/movie ("show:<id>" / "movie:<id>"). Empty text deletes it. */
+  setNote: (key: string, text: string) => void;
+  /** Where you stopped ("ep:<showId>:<s>:<e>" / "movie:<id>"), in seconds. null clears it. */
+  setPaused: (key: string, seconds: number | null) => void;
   /** Replace everything (used by Undo after a backup import). */
   replaceAll: (data: AppData) => void;
   merge: (data: AppData) => void;
@@ -76,8 +80,39 @@ export function mergeData(cur: AppData, inc: AppData): AppData {
           updatedAt: Math.max(c.updatedAt, l.updatedAt),
         };
   }
-  return { shows, movies, watched, ratings, lists };
+  // Notes and pause points: the newer one wins.
+  const newer = <T extends { at: number }>(a: Record<string, T> = {}, b: Record<string, T> = {}) => {
+    const out = { ...a };
+    for (const [k, v] of Object.entries(b)) if (!out[k] || v.at > out[k].at) out[k] = v;
+    return out;
+  };
+  return { shows, movies, watched, ratings, lists, notes: newer(cur.notes, inc.notes), paused: newer(cur.paused, inc.paused) };
 }
+
+/** An empty library. */
+export const emptyData = (): AppData => ({ shows: {}, movies: {}, watched: {}, ratings: {}, lists: {}, notes: {}, paused: {} });
+
+/** Just the saved data out of the store (everything that goes into backups and sync). */
+export const pickData = (s: AppData): AppData => ({
+  shows: s.shows,
+  movies: s.movies,
+  watched: s.watched,
+  ratings: s.ratings,
+  lists: s.lists,
+  notes: s.notes,
+  paused: s.paused,
+});
+
+/** Copy of a record without the keys that match. Returns the same object if nothing matched. */
+function without<T>(rec: Record<string, T>, match: (k: string) => boolean) {
+  const keys = Object.keys(rec).filter(match);
+  if (!keys.length) return rec;
+  const out = { ...rec };
+  for (const k of keys) delete out[k];
+  return out;
+}
+
+export const pauseKey = (showId: number, season: number, episode: number) => `ep:${showId}:${season}:${episode}`;
 
 /** Remove one item from every list (when a show or movie is removed). */
 function withoutItem(lists: Record<string, CustomList>, item: string) {
@@ -103,6 +138,8 @@ export const useStore = create<State>()(
       watched: {},
       ratings: {},
       lists: {},
+      notes: {},
+      paused: {},
       hydrated: false,
 
       saveShows: (list) =>
@@ -127,7 +164,14 @@ export const useStore = create<State>()(
           delete watched[id];
           delete ratings[ratingKey('show', id)];
           for (const k of Object.keys(ratings)) if (k.startsWith(`season:${id}:`)) delete ratings[k];
-          return { shows, watched, ratings, lists: withoutItem(s.lists, ratingKey('show', id)) };
+          return {
+            shows,
+            watched,
+            ratings,
+            lists: withoutItem(s.lists, ratingKey('show', id)),
+            notes: without(s.notes, (k) => k === ratingKey('show', id)),
+            paused: without(s.paused, (k) => k.startsWith(`ep:${id}:`)),
+          };
         }),
 
       setWatched: (showId, eps, isWatched) =>
@@ -150,7 +194,9 @@ export const useStore = create<State>()(
             if (!isWatched && status === 'finished' && next) status = 'watching';
             if (status !== show.status) shows = { ...shows, [showId]: { ...show, status } };
           }
-          return { watched: { ...s.watched, [showId]: cur }, shows };
+          // Watched now, so any "stopped at" for these episodes is done with.
+          const paused = isWatched ? without(s.paused, (k) => eps.some((e) => k === pauseKey(showId, e.season, e.episode))) : s.paused;
+          return { watched: { ...s.watched, [showId]: cur }, shows, paused };
         }),
 
       setEpisodeWatchedAt: (showId, ep, at) =>
@@ -178,6 +224,7 @@ export const useStore = create<State>()(
           if (!m) return {};
           return {
             movies: { ...s.movies, [id]: { ...m, status, watchedAt: status === 'watched' ? Date.now() : undefined } },
+            paused: status === 'watched' ? without(s.paused, (k) => k === ratingKey('movie', id)) : s.paused,
           };
         }),
 
@@ -190,7 +237,13 @@ export const useStore = create<State>()(
           const ratings = { ...s.ratings };
           delete movies[id];
           delete ratings[ratingKey('movie', id)];
-          return { movies, ratings, lists: withoutItem(s.lists, ratingKey('movie', id)) };
+          return {
+            movies,
+            ratings,
+            lists: withoutItem(s.lists, ratingKey('movie', id)),
+            notes: without(s.notes, (k) => k === ratingKey('movie', id)),
+            paused: without(s.paused, (k) => k === ratingKey('movie', id)),
+          };
         }),
 
       setRating: (key, patch) =>
@@ -229,30 +282,43 @@ export const useStore = create<State>()(
           return { lists: { ...s.lists, [listId]: { ...l, items, updatedAt: Date.now() } } };
         }),
 
-      replaceAll: (data) =>
-        set({ shows: data.shows, movies: data.movies, watched: data.watched, ratings: data.ratings, lists: data.lists }),
+      setNote: (key, text) =>
+        set((s) => {
+          const t = text.trim();
+          if (!t) return { notes: without(s.notes, (k) => k === key) };
+          if (s.notes[key]?.text === t) return {};
+          return { notes: { ...s.notes, [key]: { text: t, at: Date.now() } } };
+        }),
+
+      setPaused: (key, seconds) =>
+        set((s) =>
+          seconds && seconds > 0
+            ? { paused: { ...s.paused, [key]: { seconds: Math.round(seconds), at: Date.now() } } }
+            : { paused: without(s.paused, (k) => k === key) },
+        ),
+
+      replaceAll: (data) => set({ ...emptyData(), ...pickData(data) }),
 
       merge: (data) => set((s) => mergeData(s, data)),
 
-      clearAll: () => set({ shows: {}, movies: {}, watched: {}, ratings: {}, lists: {} }),
+      clearAll: () => set(emptyData()),
     }),
     {
       name: 'watchlog',
       version: 1,
       storage: createJSONStorage(() => idbStorage),
-      partialize: (s) => ({ shows: s.shows, movies: s.movies, watched: s.watched, ratings: s.ratings, lists: s.lists }),
+      partialize: (s) => pickData(s),
       onRehydrateStorage: () => () => useStore.setState({ hydrated: true }),
     },
   ),
 );
 
 export function exportBackup(): string {
-  const { shows, movies, watched, ratings, lists } = useStore.getState();
   return JSON.stringify({
     app: 'watchlog',
     version: 1,
     exportedAt: new Date().toISOString(),
-    data: { shows, movies, watched, ratings, lists },
+    data: pickData(useStore.getState()),
   });
 }
 
@@ -264,11 +330,6 @@ export function parseBackup(text: string): AppData {
     throw new Error("This doesn't look like a Watchlog backup file.");
   }
   if (j?.app !== 'watchlog' || !j.data) throw new Error("This doesn't look like a Watchlog backup file.");
-  return {
-    shows: j.data.shows ?? {},
-    movies: j.data.movies ?? {},
-    watched: j.data.watched ?? {},
-    ratings: j.data.ratings ?? {},
-    lists: j.data.lists ?? {},
-  };
+  // Older backups don't have every field yet.
+  return { ...emptyData(), ...pickData({ ...emptyData(), ...j.data }) };
 }

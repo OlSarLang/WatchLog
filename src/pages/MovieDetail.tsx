@@ -5,6 +5,8 @@ import { WhereToWatch } from '../components/WhereToWatch';
 import { ListPicker } from '../components/Lists';
 import { CastRow } from '../components/CastRow';
 import { DateEdit } from '../components/DateEdit';
+import { NoteEditor } from '../components/NoteEditor';
+import { PauseEditor } from '../components/PauseEditor';
 import { CollectionRow } from '../components/CollectionRow';
 import { movieReleaseEvents } from '../lib/releases';
 import { pirateQuery } from '../lib/pirate';
@@ -62,6 +64,11 @@ export function MoviePage({ id }: { id: number }) {
     }
     haptic();
     toast(status === 'watched' ? `Marked ${title} as watched` : `${title} is on your watchlist`);
+  };
+
+  // Lists, notes and "stopped at" put an untracked movie on the watchlist first.
+  const ensureListed = () => {
+    if (!useStore.getState().movies[id] && details) saveMovie(toTrackedMovie(details, 'watchlist'));
   };
 
   const releaseDate = details?.release_date ?? tracked?.releaseDate;
@@ -122,14 +129,13 @@ export function MoviePage({ id }: { id: number }) {
             )}
           </div>
         )}
+        {tracked?.status !== 'watched' && (!releaseDate || releaseDate <= todayStr()) && (
+          <PauseEditor pauseKey={ratingKey('movie', id)} onBeforeSave={ensureListed} />
+        )}
       </div>
 
-      <ListPicker
-        item={ratingKey('movie', id)}
-        ensureTracked={() => {
-          if (!useStore.getState().movies[id] && details) saveMovie(toTrackedMovie(details, 'watchlist'));
-        }}
-      />
+      <ListPicker item={ratingKey('movie', id)} ensureTracked={ensureListed} />
+      <NoteEditor noteKey={ratingKey('movie', id)} ensureTracked={ensureListed} />
 
       {details?.overview && <p className="overview">{details.overview}</p>}
 

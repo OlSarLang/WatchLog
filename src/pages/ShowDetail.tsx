@@ -1,11 +1,14 @@
 import { Fragment, useEffect, useMemo, useState } from 'react';
-import { ratingKey, seasonRatingKey, useStore } from '../store';
+import { pauseKey, ratingKey, seasonRatingKey, useStore } from '../store';
 import { RatingBadge, RatingPanel } from '../components/rating';
 import { WhereToWatch } from '../components/WhereToWatch';
 import { PirateButton } from '../components/PirateButton';
 import { ListPicker } from '../components/Lists';
 import { CastRow } from '../components/CastRow';
 import { DateEdit } from '../components/DateEdit';
+import { NoteEditor } from '../components/NoteEditor';
+import { EpisodeSheet, openEpisode } from '../components/EpisodeSheet';
+import { fmtTime } from '../components/PauseEditor';
 import { pirateQuery } from '../lib/pirate';
 import type { Ep, SeasonSummary, ShowStatus, TrackedShow } from '../types';
 import { airedInSeason, bingeSeason, earlierUnwatched, epKey, fmtEp, isAired, minutesFor, nextUp, progress } from '../lib/episodes';
@@ -66,6 +69,11 @@ export function ShowPage({ id }: { id: number }) {
   const { setWatched, saveShows, setShowStatus, removeShow } = useStore.getState();
   const ensureTracked = () => {
     if (!useStore.getState().shows[id]) saveShows([{ ...show, status: 'watching', addedAt: Date.now() }]);
+  };
+
+  // Lists and notes add an untracked show as "Plan to watch".
+  const ensurePlanned = () => {
+    if (!useStore.getState().shows[id]) saveShows([{ ...show, status: 'plan', addedAt: Date.now() }]);
   };
 
   const offerEarlier = (anchor: string, season: number, episode: number) => {
@@ -164,12 +172,8 @@ export function ShowPage({ id }: { id: number }) {
 
       {tracked && <RatingPanel ratingKey={ratingKey('show', id)} />}
 
-      <ListPicker
-        item={ratingKey('show', id)}
-        ensureTracked={() => {
-          if (!useStore.getState().shows[id]) saveShows([{ ...show, status: 'plan', addedAt: Date.now() }]);
-        }}
-      />
+      <ListPicker item={ratingKey('show', id)} ensureTracked={ensurePlanned} />
+      <NoteEditor noteKey={ratingKey('show', id)} ensureTracked={ensurePlanned} />
 
       {details?.overview && (
         <p className={`overview${expanded ? '' : ' clamp'}`} onClick={() => setExpanded((x) => !x)}>
@@ -194,6 +198,8 @@ export function ShowPage({ id }: { id: number }) {
           promptProps={promptProps}
         />
       ))}
+
+      <EpisodeSheet show={show} onToggle={toggleEpisode} ensureTracked={ensureTracked} />
 
       {tracked && (
         <button
@@ -356,14 +362,17 @@ function EpisodeRow({
   const watchedAt = w[epKey(ref.season, ref.episode)];
   const isWatched = !!watchedAt;
   const aired = isAired(show, ref.season, ref.episode) || (!!ep.air_date && ep.air_date <= todayStr());
+  const paused = useStore((s) => s.paused[pauseKey(show.id, ref.season, ref.episode)]);
   return (
     <div className={`episode${aired ? '' : ' unaired'}`}>
       <div className="ep-num">{ep.episode_number}</div>
-      <div className="grow">
+      {/* Tap the title for the episode's details; the checkmark stays the quick way to mark it. */}
+      <div className="grow ep-open" role="button" tabIndex={0} onClick={() => openEpisode(ep)} onKeyDown={(e) => e.key === 'Enter' && openEpisode(ep)}>
         <div className="ep-title">{ep.name}</div>
         <div className="muted small">
           {fmtDate(ep.air_date)}
           {ep.runtime ? ` · ${ep.runtime} min` : ''}
+          {paused && !isWatched && <span className="pause-inline"> · ⏸ {fmtTime(paused.seconds)}</span>}
         </div>
         {isWatched && (
           <DateEdit at={watchedAt} onChange={(t) => useStore.getState().setEpisodeWatchedAt(show.id, ref, t)} className="small" />

@@ -84,10 +84,27 @@ export interface CustomList {
   updatedAt: number;
 }
 
+/** Your private note on a show or movie. Keyed like ratings: "show:<id>" / "movie:<id>". */
+export interface Note {
+  text: string;
+  at: number;
+}
+
+/**
+ * Where you stopped in an episode or movie you didn't finish.
+ * Keyed "ep:<showId>:<season>:<episode>" or "movie:<id>". Cleared when it's marked watched.
+ */
+export interface PausePoint {
+  seconds: number;
+  at: number;
+}
+
 export interface AppData {
   shows: Record<number, TrackedShow>;
   movies: Record<number, TrackedMovie>;
   watched: WatchedMap;
   ratings: RatingMap;
   lists: Record<string, CustomList>;
+  notes: Record<string, Note>;
+  paused: Record<string, PausePoint>;
 }

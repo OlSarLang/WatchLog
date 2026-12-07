@@ -4,7 +4,10 @@ import { fmtEp } from '../lib/episodes';
 import { movieReleaseEvents } from '../lib/releases';
 import { fmtDate, relativeDay, todayStr } from '../lib/util';
 import { go } from '../lib/router';
-import { Empty, PageHeader, Poster, Tabs } from '../components/ui';
+import { Empty, Icon, PageHeader, Poster, Tabs } from '../components/ui';
+import { downloadCalendar } from '../lib/ics';
+import { toast } from '../lib/toast';
+import { errMsg } from '../lib/util';
 import { CalendarView } from './Calendar';
 
 interface Item {
@@ -58,7 +61,9 @@ export function UpcomingPage() {
 
   return (
     <>
-      <PageHeader title="Upcoming" />
+      <PageHeader title="Upcoming">
+        <CalendarExportButton />
+      </PageHeader>
       <Tabs
         value={view}
         onChange={setView}
@@ -94,5 +99,31 @@ export function UpcomingPage() {
         ))
       )}
     </>
+  );
+}
+
+/** Download an .ics file of everything upcoming, to add to Google / Apple / Outlook calendar. */
+function CalendarExportButton() {
+  const [busy, setBusy] = useState(false);
+  return (
+    <button
+      className="icon-btn"
+      disabled={busy}
+      aria-label="Add to my calendar"
+      title="Add to my calendar"
+      onClick={async () => {
+        setBusy(true);
+        try {
+          const n = await downloadCalendar();
+          toast(n ? `Calendar file with ${n} dates downloaded. Open it to add them to your calendar.` : 'Nothing upcoming to add yet', undefined, 6000);
+        } catch (e) {
+          toast(`Couldn't make the calendar file: ${errMsg(e)}`);
+        } finally {
+          setBusy(false);
+        }
+      }}
+    >
+      <Icon name="calendarPlus" size={21} />
+    </button>
   );
 }

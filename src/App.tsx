@@ -15,6 +15,8 @@ import { ProfilePage } from './pages/Profile';
 import { ImportPage } from './pages/Import';
 import { McuPage } from './pages/Mcu';
 import { PersonPage } from './pages/Person';
+import { FixImportsPage } from './pages/FixImports';
+import { HistoryPage } from './pages/History';
 import { DropImport } from './components/Backup';
 import { FolderSyncBar } from './components/FolderSync';
 import { initFolderSync } from './lib/folderSync';
@@ -134,6 +136,12 @@ export default function App() {
       break;
     case 'movie':
       page = <MoviePage key={route.id} id={route.id!} />;
+      break;
+    case 'fix':
+      page = <FixImportsPage />;
+      break;
+    case 'history':
+      page = <HistoryPage />;
       break;
     case 'person':
       page = <PersonPage key={route.id} id={route.id!} />;

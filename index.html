@@ -16,6 +16,7 @@
         var t = localStorage.getItem("watchlog.theme");
         if (t !== "light" && t !== "dark") t = matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
         document.documentElement.dataset.theme = t;
+        document.documentElement.dataset.tiles = localStorage.getItem("watchlog.tiles") || "medium";
       } catch (e) {}
     </script>
   </head>

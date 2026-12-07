@@ -8,9 +8,10 @@
  */
 import Papa from 'papaparse';
 import { strFromU8, unzipSync } from 'fflate';
-import { ratingKey, useStore } from '../store';
+import { emptyData, ratingKey, useStore } from '../store';
 import type { AppData, ShowStatus } from '../types';
-import { epKey, isEnded, nextUp } from './episodes';
+import { epKey } from './episodes';
+import { fromMovie, fromShow, importStatus, itemId, useUnmatched, type UnmatchedItem } from './unmatched';
 import {
   findByTvdb,
   getMovie,
@@ -278,16 +279,20 @@ function bestMatch(results: TmdbSearchItem[], name: string) {
 export async function runImport(
   parsed: ParseResult,
   onProgress: (p: { done: number; total: number }) => void,
+  source = 'TV Time',
 ): Promise<ImportOutcome> {
   const total = parsed.shows.length + parsed.movies.length;
   let done = 0;
   const tick = () => onProgress({ done: ++done, total });
   onProgress({ done: 0, total });
 
-  const data: AppData = { shows: {}, movies: {}, watched: {}, ratings: {}, lists: {} };
+  const data: AppData = emptyData();
   const meta = new Map<number, { archived: boolean }>();
   const unmatched: string[] = [];
   const fuzzy: string[] = [];
+  // For the "Fix unmatched imports" page: full details of what didn't match, and what did.
+  const toFix: UnmatchedItem[] = [];
+  const resolved: string[] = [];
   const showDetails = new Map<number, Promise<TmdbShow>>();
 
   async function resolveShow(s: ImportShow): Promise<TmdbSearchItem | undefined> {
@@ -313,9 +318,13 @@ export async function runImport(
         const hit = await resolveShow(s);
         if (!hit) {
           unmatched.push(`TV: ${label}`);
+          toFix.push(fromShow(s, source));
           return;
         }
-        if (s.name && norm(hit.name ?? '') !== norm(s.name)) fuzzy.push(`${label} → ${hit.name} (${hit.first_air_date?.slice(0, 4) ?? '?'})`);
+        if (s.name && norm(hit.name ?? '') !== norm(s.name)) {
+          fuzzy.push(`${label} → ${hit.name} (${hit.first_air_date?.slice(0, 4) ?? '?'})`);
+          toFix.push({ ...fromShow(s, source), matched: { id: hit.id, title: hit.name ?? '', year: hit.first_air_date?.slice(0, 4) } });
+        } else resolved.push(itemId('tv', s.name || `tvdb ${s.tvdbId}`, s.year));
         if (!showDetails.has(hit.id)) showDetails.set(hit.id, getShow(hit.id));
         const d = await showDetails.get(hit.id)!;
         data.shows[d.id] ??= toTrackedShow(d, 'watching');
@@ -327,6 +336,7 @@ export async function runImport(
         meta.set(d.id, m);
       } catch {
         unmatched.push(`TV: ${label}`);
+        toFix.push(fromShow(s, source));
       } finally {
         tick();
       }
@@ -343,9 +353,13 @@ export async function runImport(
           const hit = bestMatch(r, m.name);
           if (!hit) {
             unmatched.push(`Movie: ${m.name}`);
+            toFix.push(fromMovie(m, source));
             return;
           }
-          if (norm(hit.title ?? '') !== norm(m.name)) fuzzy.push(`${m.name} → ${hit.title} (${hit.release_date?.slice(0, 4) ?? '?'})`);
+          if (norm(hit.title ?? '') !== norm(m.name)) {
+            fuzzy.push(`${m.name} → ${hit.title} (${hit.release_date?.slice(0, 4) ?? '?'})`);
+            toFix.push({ ...fromMovie(m, source), matched: { id: hit.id, title: hit.title ?? '', year: hit.release_date?.slice(0, 4) } });
+          } else resolved.push(itemId('movie', m.name, m.year));
           movieId = hit.id;
         }
         const d = await getMovie(movieId);
@@ -359,6 +373,7 @@ export async function runImport(
         if (m.rating) data.ratings[ratingKey('movie', d.id)] = { stars: m.rating, at: m.ratedAt ?? Date.now() };
       } catch {
         unmatched.push(`Movie: ${m.name}`);
+        toFix.push(fromMovie(m, source));
       } finally {
         tick();
       }
@@ -369,17 +384,12 @@ export async function runImport(
   let episodes = 0;
   for (const show of Object.values(data.shows)) {
     const w = data.watched[show.id] ?? {};
-    const count = Object.keys(w).length;
-    episodes += count;
-    let status: ShowStatus;
-    if (count === 0) status = meta.get(show.id)?.archived ? 'dropped' : 'plan';
-    else if (!nextUp(show, w) && isEnded(show)) status = 'finished';
-    else if (meta.get(show.id)?.archived) status = 'dropped';
-    else status = 'watching';
-    show.status = status;
+    episodes += Object.keys(w).length;
+    show.status = importStatus(show, w, !!meta.get(show.id)?.archived);
   }
 
   useStore.getState().merge(data);
+  useUnmatched.getState().update(toFix, resolved);
 
   return {
     shows: Object.keys(data.shows).length,

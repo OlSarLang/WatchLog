@@ -1,16 +1,20 @@
-import { useMemo } from 'react';
-import { useStore } from '../store';
+import { useMemo, useState } from 'react';
+import { pauseKey, useStore } from '../store';
 import type { Ep, SeasonSummary, TrackedShow } from '../types';
 import { bingeSeason, fmtEp, lastWatchedAt, minutesFor, nextUp, progress } from '../lib/episodes';
 import { useSeason } from '../lib/seasonCache';
 import { go } from '../lib/router';
 import { toast } from '../lib/toast';
-import { fmtDuration, haptic, plural, todayStr } from '../lib/util';
+import { errMsg, fmtDuration, haptic, plural, todayStr } from '../lib/util';
 import { Empty, Icon, PageHeader, Poster } from '../components/ui';
 import { PirateButton } from '../components/PirateButton';
 import { pirateQuery } from '../lib/pirate';
 import { BackupBanner } from '../components/Backup';
 import { SwipeToCheck } from '../components/SwipeToCheck';
+import { PullToRefresh } from '../components/PullToRefresh';
+import { fmtTime } from '../components/PauseEditor';
+import { refreshLibrary } from '../lib/refresh';
+import { useStableList } from '../lib/stableList';
 
 interface Item {
   show: TrackedShow;
@@ -35,6 +39,7 @@ function UpNextCard({ show, next, remaining, binge }: Item) {
   const ep = episodes?.find((e) => e.episode_number === next.episode);
   const last = show.lastAired;
   const isNew = !!last && last.airDate === todayStr() && last.season === next.season && last.episode === next.episode;
+  const paused = useStore((s) => s.paused[pauseKey(show.id, next.season, next.episode)]);
   return (
     <SwipeToCheck onSwipe={() => markNext(show, next)}>
       <div className={`card${binge ? ' binge' : ''}`} role="link" onClick={() => go(`/show/${show.id}`)}>
@@ -52,6 +57,7 @@ function UpNextCard({ show, next, remaining, binge }: Item) {
             {isNew && <span className="new-tag">New today</span>}
           </div>
           <div className="ep-name">{ep?.name || ' '}</div>
+          {paused && <div className="pause-chip small">⏸ Stopped at {fmtTime(paused.seconds)}</div>}
           <div className="muted small">
             {plural(remaining, 'episode')} left · about {fmtDuration(minutesFor(show, remaining))}
           </div>
@@ -73,13 +79,16 @@ function UpNextCard({ show, next, remaining, binge }: Item) {
   );
 }
 
-function Section({ title, items }: { title?: string; items: Item[] }) {
-  if (!items.length) return null;
+function Section({ id, title, items }: { id: string; title?: string; items: Item[] }) {
+  // Cards keep their place while you mark episodes (instead of jumping to the top as "most recent").
+  // Finished shows still drop out; the order is refreshed next time you open Up Next.
+  const stable = useStableList(items, (i) => String(i.show.id), id);
+  if (!stable.length) return null;
   return (
     <>
       {title && <h2 className="section">{title}</h2>}
       <div className="list">
-        {items.map((i) => (
+        {stable.map((i) => (
           <UpNextCard key={i.show.id} {...i} />
         ))}
       </div>
@@ -113,7 +122,13 @@ export function UpNextPage() {
 
   return (
     <>
-      <PageHeader title="Up Next" />
+      <PageHeader title="Up Next">
+        <RefreshButton />
+        <button className="icon-btn" onClick={() => go('/history')} aria-label="Watch history" title="Watch history">
+          <Icon name="clock" size={21} />
+        </button>
+      </PageHeader>
+      <PullToRefresh onRefresh={checkForEpisodes} />
       <BackupBanner />
       {total === 0 ? (
         <Empty title={Object.keys(shows).length ? "You're all caught up" : 'Nothing here yet'}>
@@ -124,11 +139,50 @@ export function UpNextPage() {
         </Empty>
       ) : (
         <>
-          <Section title="Ready to binge" items={binge} />
-          <Section title={binge.length ? 'Continue watching' : undefined} items={started} />
-          <Section title="Not started yet" items={notStarted} />
+          <Section id="binge" title="Ready to binge" items={binge} />
+          <Section id="started" title={binge.length ? 'Continue watching' : undefined} items={started} />
+          <Section id="notStarted" title="Not started yet" items={notStarted} />
         </>
       )}
     </>
+  );
+}
+
+/** Pull to refresh / refresh button: ask TMDB about every show you're watching right now. */
+async function checkForEpisodes() {
+  const before = countNextUp();
+  try {
+    await refreshLibrary({ force: true });
+    const added = countNextUp() - before;
+    toast(added > 0 ? `${plural(added, 'new episode')} found` : 'Up to date');
+  } catch (e) {
+    toast(`Couldn't check: ${errMsg(e)}`);
+  }
+}
+
+function countNextUp() {
+  const { shows, watched } = useStore.getState();
+  let n = 0;
+  for (const s of Object.values(shows)) if (s.status === 'watching') n += progress(s, watched[s.id]).remaining;
+  return n;
+}
+
+/** On computers (no pull gesture): a refresh button in the header. */
+function RefreshButton() {
+  const [busy, setBusy] = useState(false);
+  return (
+    <button
+      className="icon-btn desktop-only"
+      disabled={busy}
+      onClick={async () => {
+        setBusy(true);
+        await checkForEpisodes();
+        setBusy(false);
+      }}
+      aria-label="Check for new episodes"
+      title="Check for new episodes"
+    >
+      <Icon name="refresh" size={20} className={busy ? 'spin' : ''} />
+    </button>
   );
 }

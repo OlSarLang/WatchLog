@@ -6,6 +6,7 @@ import { errMsg, fmtDate, todayStr } from '../lib/util';
 import { Empty, Icon, PageHeader, Poster, ProgressBar, Spinner, Tabs } from '../components/ui';
 import { RatingBadge } from '../components/rating';
 import { QuickWatchButton } from '../components/QuickWatch';
+import { useStableList } from '../lib/stableList';
 
 type Tab = 'released' | 'upcoming';
 type Kind = 'all' | 'movie' | 'tv';
@@ -78,7 +79,7 @@ export function McuPage({ from }: { from?: 'tv' | 'movie' }) {
     return { released, upcoming, seenCount: released.filter((i) => i.seen).length };
   }, [data, kind, movies, shows, watched, today]);
 
-  const list = view ? (tab === 'released' ? view.released : view.upcoming) : [];
+  const list = useStableList(view ? (tab === 'released' ? view.released : view.upcoming) : [], (i) => `${i.kind}${i.id}`, `${tab}|${kind}`);
 
   return (
     <>

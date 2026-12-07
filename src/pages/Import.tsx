@@ -89,7 +89,7 @@ export function ImportPage({ source }: { source: keyof typeof SOURCES }) {
     if (!parsed) return;
     setStage('importing');
     try {
-      setOutcome(await runImport(parsed, setProg));
+      setOutcome(await runImport(parsed, setProg, src.name));
       setStage('done');
     } catch (e) {
       setError(errMsg(e));
@@ -207,14 +207,19 @@ export function ImportPage({ source }: { source: keyof typeof SOURCES }) {
               <li>{plural(outcome.episodes, 'watched episode')}</li>
               <li>{plural(outcome.movies, 'movie')}</li>
             </ul>
-            <button className="btn primary block" onClick={() => go('/')}>
+            {outcome.unmatched.length + outcome.fuzzy.length > 0 && (
+              <button className="btn primary block" onClick={() => go('/fix')}>
+                Fix {plural(outcome.unmatched.length + outcome.fuzzy.length, 'title')} that need a look
+              </button>
+            )}
+            <button className="btn block" onClick={() => go('/')}>
               Go to Up Next
             </button>
           </div>
           {outcome.unmatched.length > 0 && (
             <details className="panel" open>
               <summary>Couldn't find on TMDB ({outcome.unmatched.length})</summary>
-              <p className="muted small">Add these yourself with search.</p>
+              <p className="muted small">Use "Fix" above to find the right match: their watch history is kept and applied.</p>
               <ul className="tight small">
                 {outcome.unmatched.map((u) => (
                   <li key={u}>{u}</li>

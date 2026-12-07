@@ -1,4 +1,4 @@
-import { exportBackup, parseBackup, useStore } from '../store';
+import { exportBackup, parseBackup, pickData, useStore } from '../store';
 import type { AppData } from '../types';
 import { toast } from './toast';
 import { DAY, downloadText, errMsg, plural, todayStr } from './util';
@@ -79,7 +79,7 @@ export async function importBackupFile(file: File) {
   try {
     const data = parseBackup(await file.text());
     const s = useStore.getState();
-    const before: AppData = { shows: s.shows, movies: s.movies, watched: s.watched, ratings: s.ratings, lists: s.lists };
+    const before: AppData = pickData(s);
     s.merge(data);
     toast(
       `Backup merged: ${plural(Object.keys(data.shows).length, 'show')}, ${plural(Object.keys(data.movies).length, 'movie')}`,

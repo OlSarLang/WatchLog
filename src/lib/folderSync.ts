@@ -15,7 +15,7 @@
  */
 import { create } from 'zustand';
 import { del, get, set } from 'idb-keyval';
-import { exportBackup, mergeData, parseBackup, useStore } from '../store';
+import { exportBackup, mergeData, parseBackup, pickData, useStore } from '../store';
 import type { AppData } from '../types';
 import { markBackedUp } from './backup';
 import { errMsg, todayStr } from './util';
@@ -62,10 +62,7 @@ let timer: ReturnType<typeof setTimeout> | undefined;
 let applyingRemote = false;
 let busy: Promise<void> = Promise.resolve();
 
-const dataOf = (): AppData => {
-  const s = useStore.getState();
-  return { shows: s.shows, movies: s.movies, watched: s.watched, ratings: s.ratings, lists: s.lists };
-};
+const dataOf = (): AppData => pickData(useStore.getState());
 const isDirty = () => localStorage.getItem(DIRTY_KEY) === '1';
 const setDirty = (v: boolean) => (v ? localStorage.setItem(DIRTY_KEY, '1') : localStorage.removeItem(DIRTY_KEY));
 
@@ -166,7 +163,9 @@ function startWatching() {
   // Any change to the library: remember it and save it shortly after.
   unsubscribe = useStore.subscribe((s, prev) => {
     if (applyingRemote) return;
-    if (s.shows === prev.shows && s.movies === prev.movies && s.watched === prev.watched && s.ratings === prev.ratings && s.lists === prev.lists) return;
+    const a = pickData(s);
+    const b = pickData(prev);
+    if ((Object.keys(a) as (keyof AppData)[]).every((k) => a[k] === b[k])) return;
     setDirty(true);
     if (useSync.getState().status !== 'on') return;
     clearTimeout(timer);

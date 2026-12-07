@@ -6,6 +6,7 @@ import { FilterButton, FilterPanel } from '../components/filters';
 import { ListChips } from '../components/Lists';
 import { LibraryToolbar } from '../components/LibraryToolbar';
 import { RandomPickButton, type PickItem } from '../components/RandomPick';
+import { useStableList } from '../lib/stableList';
 import { compareBy, matchesSearch, SORT_IDS, useSessionText, useStoredChoice, type SortId } from '../lib/library';
 import { activeFilterCount, matchesFilters, NO_FILTERS, useFilters, useSessionFlag } from '../lib/filters';
 import type { MovieStatus, ShowStatus } from '../types';
@@ -90,6 +91,7 @@ export function ShowsPage() {
   const shows = useStore((s) => s.shows);
   const watched = useStore((s) => s.watched);
   const ratings = useStore((s) => s.ratings);
+  const notes = useStore((s) => s.notes);
   const [filter, setFilter] = useSessionState<ShowTab>('showsFilter', SHOW_TABS);
   const [filters, setFilters] = useFilters('showsFilters');
   const [filtersOpen, setFiltersOpen] = useSessionFlag('showsFiltersOpen');
@@ -113,10 +115,11 @@ export function ShowsPage() {
       all.filter(
         (x) =>
           (!listItems || listItems.has(ratingKey('show', x.s.id))) &&
-          matchesSearch(x.s.name, query) &&
+          // Search looks in your notes too ("recommended by Anna").
+          matchesSearch(`${x.s.name} ${notes[ratingKey('show', x.s.id)]?.text ?? ''}`, query) &&
           matchesFilters(filters, ratings[ratingKey('show', x.s.id)], x.s.genres),
       ),
-    [all, filters, ratings, query, listItems],
+    [all, filters, ratings, query, listItems, notes],
   );
 
   const counts = useMemo(() => {
@@ -125,7 +128,7 @@ export function ShowsPage() {
     return c;
   }, [filtered]);
 
-  const list = useMemo(() => {
+  const sortedList = useMemo(() => {
     const l = filtered.filter((x) => x.tab === filter);
     if (filter === 'caughtup' && sort === 'recent') {
       // Caught up: shows with the soonest new episode first, then the rest.
@@ -140,6 +143,16 @@ export function ShowsPage() {
     });
     return l.map((x) => ({ x, k: key(x) })).sort((a, b) => cmp(a.k, b.k)).map((y) => y.x);
   }, [filtered, filter, sort, ratings]);
+
+  // Marked shows stay where they are (even if they now belong to another tab) until you switch
+  // tab, sort or filter, or come back to the page.
+  const allById = useMemo(() => new Map(all.map((x) => [String(x.s.id), x])), [all]);
+  const list = useStableList(
+    sortedList,
+    (x) => String(x.s.id),
+    `${filter}|${sort}|${query}|${listId}|${JSON.stringify(filters)}`,
+    (k) => allById.get(k),
+  );
 
   const narrowed = activeFilterCount(filters) > 0 || !!query.trim() || !!listId;
   const clearAll = () => {
@@ -202,6 +215,7 @@ export function ShowsPage() {
 export function MoviesPage() {
   const movies = useStore((s) => s.movies);
   const ratings = useStore((s) => s.ratings);
+  const notes = useStore((s) => s.notes);
   const [tab, setTab] = useSessionState<MovieStatus>('moviesTab', MOVIE_TABS);
   const [filters, setFilters] = useFilters('moviesFilters');
   const [filtersOpen, setFiltersOpen] = useSessionFlag('moviesFiltersOpen');
@@ -215,7 +229,7 @@ export function MoviesPage() {
     const f = all.filter(
       (m) =>
         (!listItems || listItems.has(ratingKey('movie', m.id))) &&
-        matchesSearch(m.title, query) &&
+        matchesSearch(`${m.title} ${notes[ratingKey('movie', m.id)]?.text ?? ''}`, query) &&
         matchesFilters(filters, ratings[ratingKey('movie', m.id)], m.genres),
     );
     const cmp = compareBy(sort);
@@ -234,8 +248,15 @@ export function MoviesPage() {
         .sort((a, b) => cmp(a.k, b.k))
         .map((x) => x.m);
     return { watchlist: sorted('watchlist'), watched: sorted('watched'), total: all.length, shown: f.length };
-  }, [movies, filters, ratings, query, sort, listItems]);
-  const list = tab === 'watchlist' ? watchlist : watched;
+  }, [movies, filters, ratings, query, sort, listItems, notes]);
+  // A movie you mark stays put (instead of jumping to the other tab) until you switch tab, sort or
+  // filter, or come back to the page.
+  const list = useStableList(
+    tab === 'watchlist' ? watchlist : watched,
+    (m) => String(m.id),
+    `${tab}|${sort}|${query}|${listId}|${JSON.stringify(filters)}`,
+    (k) => movies[+k],
+  );
   const narrowed = activeFilterCount(filters) > 0 || !!query.trim() || !!listId;
   const clearAll = () => {
     setFilters(NO_FILTERS);
