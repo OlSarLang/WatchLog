@@ -2393,3 +2393,14 @@ svg.spin {
 .row.tight-row {
   gap: 8px;
 }
+
+/* Movie series: "Add all to a list" */
+.add-all {
+  margin: -2px 0 12px;
+}
+.add-all > .btn {
+  gap: 6px;
+}
+.add-all .list-row {
+  cursor: default;
+}
