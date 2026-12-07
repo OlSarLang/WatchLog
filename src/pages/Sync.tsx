@@ -107,6 +107,23 @@ export function SyncPage({ code, onboarding, onKey }: { code?: string; onboardin
     body = (
       <div className="panel sync-result">
         <p className="error">{state.error}</p>
+        {state.details && (
+          <details className="sync-details">
+            <summary>Technical details</summary>
+            <pre>{state.details}</pre>
+            <button
+              className="btn small"
+              onClick={() =>
+                navigator.clipboard.writeText(state.details!).then(
+                  () => toast('Copied'),
+                  () => toast('Couldn’t copy'),
+                )
+              }
+            >
+              Copy
+            </button>
+          </details>
+        )}
         <div className="row">
           <button className="btn grow" onClick={reset}>
             Back

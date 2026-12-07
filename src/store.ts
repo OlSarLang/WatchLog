@@ -41,7 +41,6 @@ interface State extends AppData {
   /** Replace everything (used by Undo after a backup import). */
   replaceAll: (data: AppData) => void;
   merge: (data: AppData) => void;
-  clearAll: () => void;
 }
 
 export function mergeData(cur: AppData, inc: AppData): AppData {
@@ -301,7 +300,6 @@ export const useStore = create<State>()(
 
       merge: (data) => set((s) => mergeData(s, data)),
 
-      clearAll: () => set(emptyData()),
     }),
     {
       name: 'watchlog',

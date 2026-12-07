@@ -39,6 +39,8 @@ export interface SyncState {
   phase: SyncPhase;
   code?: string;
   error?: string;
+  /** Technical details for a failed connection (app version, network addresses tried). */
+  details?: string;
   summary?: SyncSummary;
 }
 
@@ -245,6 +247,49 @@ const PEER_OPTS = {
   },
 };
 
+/** Hide most of an address: private ones keep their network part, public ones are just "public". */
+function describeAddress(addr: string | undefined) {
+  if (!addr || addr.endsWith('.local')) return 'hidden';
+  if (/^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(addr)) return addr.replace(/\.\d+$/, '.x');
+  if (/^(fe80|fc|fd)/i.test(addr)) return 'private IPv6';
+  return addr.includes(':') ? 'public IPv6' : 'public';
+}
+
+/** Keeps a snapshot of the network addresses both sides offered, to explain a failed connection. */
+function watchConnection(conn: DataConnection) {
+  let last = 'no connection info yet';
+  const snap = async () => {
+    const pc = conn.peerConnection;
+    if (!pc || pc.signalingState === 'closed') return;
+    try {
+      const mine: string[] = [];
+      const theirs: string[] = [];
+      const pairs: Record<string, number> = {};
+      (await pc.getStats()).forEach((r) => {
+        if (r.type === 'local-candidate' || r.type === 'remote-candidate') {
+          const c = `${r.candidateType} ${describeAddress(r.address ?? r.ip)} ${r.protocol}`;
+          const list = r.type === 'local-candidate' ? mine : theirs;
+          if (!list.includes(c)) list.push(c);
+        } else if (r.type === 'candidate-pair') pairs[r.state] = (pairs[r.state] ?? 0) + 1;
+      });
+      last = [
+        `ICE: ${pc.iceConnectionState}`,
+        `This device: ${mine.join(', ') || 'none'}`,
+        `Other device: ${theirs.join(', ') || 'none'}`,
+        `Pairs: ${Object.entries(pairs).map(([k, v]) => `${v} ${k}`).join(', ') || 'none'}`,
+      ].join('\n');
+    } catch {
+      // The connection was closed meanwhile; keep the last snapshot.
+    }
+  };
+  const timer = setInterval(snap, 700);
+  snap();
+  return {
+    details: () => `Version: ${__APP_VERSION__}\n${last}`,
+    stop: () => clearInterval(timer),
+  };
+}
+
 const loadPeer = () => import('peerjs').then((m) => m.Peer);
 
 function errorText(e: unknown): string {
@@ -290,9 +335,11 @@ export function hostSync(onState: (s: SyncState) => void): () => void {
       busy = true;
       clearTimeout(timer);
       set({ phase: 'syncing', code });
+      const watch = watchConnection(conn);
       runExchange(conn, 'host', set)
-        .catch((e) => set({ phase: 'error', error: errorText(e) }))
+        .catch((e) => set({ phase: 'error', error: errorText(e), details: watch.details() }))
         .finally(() => {
+          watch.stop();
           // Give the reply time to arrive; the guest hangs up once it has it.
           conn.on('close', () => p.destroy());
           setTimeout(() => p.destroy(), 60_000);
@@ -332,9 +379,10 @@ export function joinSync(code: string, onState: (s: SyncState) => void): () => v
     let started = false;
     p.on('open', () => {
       const conn = p.connect(PREFIX + code, { reliable: true });
+      const watch = watchConnection(conn);
       const timer = setTimeout(() => {
         if (started) return;
-        set({ phase: 'error', error: 'Couldn’t connect to the other device. Being on the same Wi-Fi helps.' });
+        set({ phase: 'error', error: 'Couldn’t connect to the other device. Being on the same Wi-Fi helps.', details: watch.details() });
         p.destroy();
       }, 25_000);
       conn.on('open', () => {
@@ -342,8 +390,9 @@ export function joinSync(code: string, onState: (s: SyncState) => void): () => v
         clearTimeout(timer);
       });
       runExchange(conn, 'guest', set)
-        .catch((e) => set({ phase: 'error', error: errorText(e) }))
+        .catch((e) => set({ phase: 'error', error: errorText(e), details: watch.details() }))
         .finally(() => {
+          watch.stop();
           clearTimeout(timer);
           setTimeout(() => p.destroy(), 1500);
         });

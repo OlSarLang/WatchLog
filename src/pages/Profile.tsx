@@ -288,17 +288,6 @@ export function ProfilePage() {
             }}
           />
         )}
-        <button
-          className="btn danger block"
-          onClick={() => {
-            if (confirm('Delete ALL your shows, movies and watch history from this device? This cannot be undone.')) {
-              useStore.getState().clearAll();
-              toast('All data deleted');
-            }
-          }}
-        >
-          Delete all data
-        </button>
       </div>
 
       <p className="muted small center spaced">
