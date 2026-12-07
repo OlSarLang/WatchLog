@@ -1,0 +1,89 @@
+import type { Ep, SeasonSummary, TrackedShow } from '../types';
+
+export const epKey = (season: number, episode: number) => `${season}:${episode}`;
+
+export const fmtEp = (season: number, episode: number) =>
+  `S${String(season).padStart(2, '0')}E${String(episode).padStart(2, '0')}`;
+
+export const isEnded = (show: TrackedShow) => show.tmdbStatus === 'Ended' || show.tmdbStatus === 'Canceled';
+
+/** Has this episode aired, judging by the show's latest aired episode? Specials (season 0) always count as aired. */
+export function isAired(show: TrackedShow, season: number, episode: number) {
+  const last = show.lastAired;
+  if (!last) return false;
+  if (season === 0) return true;
+  return season < last.season || (season === last.season && episode <= last.episode);
+}
+
+/** All aired regular-season episodes in order (specials excluded). */
+export function* airedEpisodes(show: TrackedShow): Generator<Ep> {
+  for (const s of show.seasons) {
+    if (s.season === 0) continue;
+    for (let e = 1; e <= s.episodeCount; e++) {
+      if (!isAired(show, s.season, e)) return;
+      yield { season: s.season, episode: e };
+    }
+  }
+}
+
+export function airedInSeason(show: TrackedShow, s: SeasonSummary): Ep[] {
+  const out: Ep[] = [];
+  for (let e = 1; e <= s.episodeCount; e++) if (isAired(show, s.season, e)) out.push({ season: s.season, episode: e });
+  return out;
+}
+
+/**
+ * Is every episode of this season out? True when the season's last episode has aired and nothing
+ * more is scheduled for it (the show has moved on to a later season, has ended, or has no next episode
+ * scheduled in this season).
+ */
+export function seasonFullyReleased(show: TrackedShow, season: number) {
+  const s = show.seasons.find((x) => x.season === season);
+  const last = show.lastAired;
+  if (!s || season === 0 || s.episodeCount === 0 || !last) return false;
+  if (!isAired(show, season, s.episodeCount)) return false;
+  const next = show.nextToAir;
+  return last.season > season || isEnded(show) || !next || next.season > season;
+}
+
+/**
+ * "Ready to binge": you've started the show and are up to episode 1 of a season that's fully out.
+ * Returns that season's summary, or null.
+ */
+export function bingeSeason(show: TrackedShow, watched: Record<string, number> = {}): SeasonSummary | null {
+  const next = nextUp(show, watched);
+  if (!next || next.episode !== 1 || Object.keys(watched).length === 0) return null;
+  if (!seasonFullyReleased(show, next.season)) return null;
+  return show.seasons.find((s) => s.season === next.season) ?? null;
+}
+
+export function nextUp(show: TrackedShow, watched: Record<string, number> = {}): Ep | null {
+  for (const ep of airedEpisodes(show)) if (!watched[epKey(ep.season, ep.episode)]) return ep;
+  return null;
+}
+
+export function progress(show: TrackedShow, watched: Record<string, number> = {}) {
+  let aired = 0;
+  let seen = 0;
+  for (const ep of airedEpisodes(show)) {
+    aired++;
+    if (watched[epKey(ep.season, ep.episode)]) seen++;
+  }
+  return { aired, seen, remaining: aired - seen };
+}
+
+export function lastWatchedAt(watched: Record<string, number> = {}) {
+  let max = 0;
+  for (const t of Object.values(watched)) if (t > max) max = t;
+  return max;
+}
+
+/** Unwatched aired episodes that come before the given one. */
+export function earlierUnwatched(show: TrackedShow, watched: Record<string, number>, season: number, episode: number): Ep[] {
+  const out: Ep[] = [];
+  for (const ep of airedEpisodes(show)) {
+    if (ep.season > season || (ep.season === season && ep.episode >= episode)) break;
+    if (!watched[epKey(ep.season, ep.episode)]) out.push(ep);
+  }
+  return out;
+}

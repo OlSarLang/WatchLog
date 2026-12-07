@@ -1,0 +1,296 @@
+import { useState, type FormEvent, type ReactNode } from 'react';
+import { img, setApiKey, tmdb, TmdbError } from '../lib/tmdb';
+import { dismissToast, useToasts } from '../lib/toast';
+import { back, go } from '../lib/router';
+import { errMsg } from '../lib/util';
+
+const ICONS: Record<string, ReactNode> = {
+  check: <path d="M5 12.5l4.5 4.5L19 7.5" />,
+  search: (
+    <>
+      <circle cx="11" cy="11" r="7" />
+      <path d="M20 20l-3.5-3.5" />
+    </>
+  ),
+  back: <path d="M15 5l-7 7 7 7" />,
+  plus: <path d="M12 5v14M5 12h14" />,
+  chevron: <path d="M6 9l6 6 6-6" />,
+  play: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M10 8.5v7l5.5-3.5z" />
+    </>
+  ),
+  calendar: (
+    <>
+      <rect x="3" y="5" width="18" height="16" rx="2" />
+      <path d="M3 10h18M8 3v4M16 3v4" />
+    </>
+  ),
+  tv: (
+    <>
+      <rect x="2" y="7" width="20" height="14" rx="2" />
+      <path d="M8 2l4 4 4-4" />
+    </>
+  ),
+  film: (
+    <>
+      <rect x="3" y="3" width="18" height="18" rx="2" />
+      <path d="M7 3v18M17 3v18M3 8h4M3 12h4M3 16h4M17 8h4M17 12h4M17 16h4" />
+    </>
+  ),
+  user: (
+    <>
+      <circle cx="12" cy="8" r="4" />
+      <path d="M4 21c0-4 4-6 8-6s8 2 8 6" />
+    </>
+  ),
+  trash: <path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13" />,
+  bookmark: <path d="M6 3h12v18l-6-4-6 4z" />,
+  filter: <path d="M3 5h18l-7 8.5V19l-4 2v-7.5z" />,
+  shield: (
+    <>
+      <path d="M12 2.5l8 3v6c0 5-3.4 8.6-8 10-4.6-1.4-8-5-8-10v-6z" />
+      <path d="M12 7.5l1.3 2.7 3 .4-2.2 2.1.5 3-2.6-1.4-2.6 1.4.5-3-2.2-2.1 3-.4z" />
+    </>
+  ),
+};
+
+export function Icon({ name, size = 22, className }: { name: keyof typeof ICONS; size?: number; className?: string }) {
+  return (
+    <svg
+      className={className}
+      viewBox="0 0 24 24"
+      width={size}
+      height={size}
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2.2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden
+    >
+      {ICONS[name]}
+    </svg>
+  );
+}
+
+export function Poster({
+  path,
+  title,
+  size = 'w342',
+  badge,
+}: {
+  path?: string | null;
+  title: string;
+  size?: 'w92' | 'w185' | 'w342';
+  badge?: ReactNode;
+}) {
+  const [failed, setFailed] = useState(false);
+  const src = img(path, size);
+  return (
+    <div className="poster">
+      {src && !failed ? <img src={src} alt="" loading="lazy" onError={() => setFailed(true)} /> : <span>{title}</span>}
+      {badge}
+    </div>
+  );
+}
+
+export function PageHeader({
+  title,
+  search = true,
+  showBack = false,
+  children,
+}: {
+  title: string;
+  search?: boolean;
+  showBack?: boolean;
+  children?: ReactNode;
+}) {
+  return (
+    <header className="page-header">
+      {showBack && (
+        <button className="icon-btn" onClick={back} aria-label="Back">
+          <Icon name="back" />
+        </button>
+      )}
+      <h1>{title}</h1>
+      {children}
+      {search && (
+        <button className="icon-btn" onClick={() => go('/search')} aria-label="Search">
+          <Icon name="search" />
+        </button>
+      )}
+    </header>
+  );
+}
+
+export function ProgressBar({ value, max }: { value: number; max: number }) {
+  return (
+    <div className="progress">
+      <div style={{ width: `${max ? Math.min(100, (value / max) * 100) : 0}%` }} />
+    </div>
+  );
+}
+
+export function CheckCircle({
+  checked,
+  disabled,
+  onClick,
+  label,
+}: {
+  checked: boolean;
+  disabled?: boolean;
+  onClick: (e: React.MouseEvent) => void;
+  label: string;
+}) {
+  return (
+    <button
+      className={`check-circle${checked ? ' on' : ''}`}
+      disabled={disabled}
+      onClick={onClick}
+      aria-pressed={checked}
+      aria-label={label}
+    >
+      <Icon name="check" size={18} />
+    </button>
+  );
+}
+
+export function Tabs<T extends string>({
+  tabs,
+  value,
+  onChange,
+}: {
+  tabs: { id: T; label: string; count?: number }[];
+  value: T;
+  onChange: (id: T) => void;
+}) {
+  return (
+    <div className="tabs" role="tablist">
+      {tabs.map((t) => (
+        <button
+          key={t.id}
+          role="tab"
+          aria-selected={value === t.id}
+          className={`tab${value === t.id ? ' active' : ''}`}
+          onClick={() => {
+            if (value !== t.id) window.scrollTo(0, 0);
+            onChange(t.id);
+          }}
+        >
+          <span className="tab-label">{t.label}</span>
+          {t.count !== undefined && <span className="tab-count">{t.count.toLocaleString()}</span>}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export const Spinner = () => <div className="spinner" />;
+
+/** "MCU" button in the Shows / Movies headers; opens the MCU page pre-filtered to that kind. */
+export function McuButton({ kind }: { kind: 'tv' | 'movie' }) {
+  return (
+    <button className="btn small mcu-btn" onClick={() => go(`/mcu/${kind}`)} aria-label="Marvel Cinematic Universe">
+      <Icon name="shield" size={16} /> MCU
+    </button>
+  );
+}
+
+export function Empty({ title, children }: { title: string; children?: ReactNode }) {
+  return (
+    <div className="empty">
+      <h2>{title}</h2>
+      {children}
+    </div>
+  );
+}
+
+export function Toaster() {
+  const toasts = useToasts((s) => s.toasts);
+  return (
+    <div className="toaster">
+      {toasts.map((t) => (
+        <div className="toast" key={t.id}>
+          <span className="grow">{t.msg}</span>
+          {t.action && (
+            <button
+              onClick={() => {
+                t.action!.run();
+                dismissToast(t.id);
+              }}
+            >
+              {t.action.label}
+            </button>
+          )}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+const TABS = [
+  { route: 'upnext', href: '#/', label: 'Up Next', icon: 'play' },
+  { route: 'upcoming', href: '#/upcoming', label: 'Upcoming', icon: 'calendar' },
+  { route: 'shows', href: '#/shows', label: 'Shows', icon: 'tv' },
+  { route: 'movies', href: '#/movies', label: 'Movies', icon: 'film' },
+  { route: 'profile', href: '#/profile', label: 'Profile', icon: 'user' },
+] as const;
+
+export function BottomNav({ active }: { active: string }) {
+  return (
+    <nav className="bottom-nav">
+      <div className="inner">
+        {TABS.map((t) => (
+          <a key={t.route} href={t.href} className={active === t.route ? 'active' : ''}>
+            <Icon name={t.icon} size={24} />
+            <span>{t.label}</span>
+          </a>
+        ))}
+      </div>
+    </nav>
+  );
+}
+
+export function KeyForm({ onSaved }: { onSaved: () => void }) {
+  const [key, setKey] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const save = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!key.trim()) return;
+    setBusy(true);
+    setError('');
+    try {
+      await tmdb('/configuration', {}, key.trim());
+      setApiKey(key);
+      onSaved();
+    } catch (err) {
+      setError(
+        err instanceof TmdbError && err.status === 401
+          ? 'TMDB rejected that key. Check that you copied all of it.'
+          : `Couldn't check the key: ${errMsg(err)}`,
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <form onSubmit={save} className="stack">
+      <input
+        type="text"
+        placeholder="Paste API key or Read Access Token"
+        value={key}
+        onChange={(e) => setKey(e.target.value)}
+        autoComplete="off"
+        autoCapitalize="off"
+        spellCheck={false}
+      />
+      {error && <p className="error">{error}</p>}
+      <button className="btn primary block" disabled={busy || !key.trim()}>
+        {busy ? 'Checking…' : 'Save key'}
+      </button>
+    </form>
+  );
+}

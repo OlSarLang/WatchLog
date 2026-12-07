@@ -1,0 +1,127 @@
+import { useEffect, useState } from 'react';
+import { ratingKey, useStore } from '../store';
+import { RatingBadge, RatingPanel } from '../components/rating';
+import { WhereToWatch } from '../components/WhereToWatch';
+import { pirateQuery } from '../lib/pirate';
+import type { MovieStatus } from '../types';
+import { getMovie, img, toTrackedMovie, type TmdbMovie } from '../lib/tmdb';
+import { back } from '../lib/router';
+import { toast } from '../lib/toast';
+import { errMsg, fmtDate, fmtTimestamp, haptic, todayStr } from '../lib/util';
+import { Icon, Poster, Spinner } from '../components/ui';
+
+export function MoviePage({ id }: { id: number }) {
+  const tracked = useStore((s) => s.movies[id]);
+  const rating = useStore((s) => s.ratings[ratingKey('movie', id)]);
+  const [details, setDetails] = useState<TmdbMovie | null>(null);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    let alive = true;
+    setDetails(null);
+    setError('');
+    getMovie(id).then(
+      (d) => {
+        if (!alive) return;
+        setDetails(d);
+        if (useStore.getState().movies[id]) useStore.getState().saveMovie(toTrackedMovie(d, 'watchlist'));
+      },
+      (e) => alive && setError(errMsg(e)),
+    );
+    return () => {
+      alive = false;
+    };
+  }, [id]);
+
+  const title = tracked?.title ?? details?.title;
+  if (!title) {
+    return (
+      <>
+        <header className="page-header">
+          <button className="icon-btn" onClick={back} aria-label="Back">
+            <Icon name="back" />
+          </button>
+        </header>
+        {error ? <p className="error center">{error}</p> : <Spinner />}
+      </>
+    );
+  }
+
+  const { saveMovie, setMovieStatus, removeMovie } = useStore.getState();
+  const setStatus = (status: MovieStatus) => {
+    if (!tracked) {
+      if (!details) return;
+      saveMovie(toTrackedMovie(details, status));
+    } else {
+      setMovieStatus(id, status);
+    }
+    haptic();
+    toast(status === 'watched' ? `Marked ${title} as watched` : `${title} is on your watchlist`);
+  };
+
+  const releaseDate = details?.release_date ?? tracked?.releaseDate;
+  const meta = [
+    releaseDate && (releaseDate > todayStr() ? `Releases ${fmtDate(releaseDate)}` : releaseDate.slice(0, 4)),
+    (details?.runtime || tracked?.runtime) && `${details?.runtime || tracked?.runtime} min`,
+  ].filter(Boolean);
+
+  return (
+    <>
+      <div className="hero">
+        {details?.backdrop_path && <img className="hero-bg" src={img(details.backdrop_path, 'w780')} alt="" />}
+        <button className="icon-btn back-btn" onClick={back} aria-label="Back">
+          <Icon name="back" />
+        </button>
+        <div className="hero-content">
+          <Poster path={tracked?.posterPath ?? details?.poster_path} title={title} badge={<RatingBadge rating={rating} />} />
+          <div className="grow">
+            <h1>{title}</h1>
+            <div className="muted small">{meta.join(' · ')}</div>
+            {details?.genres?.length ? <div className="muted small">{details.genres.map((g) => g.name).join(', ')}</div> : null}
+          </div>
+        </div>
+      </div>
+
+      <div className="stack">
+        {tracked?.status === 'watched' ? (
+          <>
+            <div className="watched-banner">
+              <Icon name="check" size={20} /> Watched{tracked.watchedAt ? ` on ${fmtTimestamp(tracked.watchedAt)}` : ''}
+            </div>
+            <RatingPanel ratingKey={ratingKey('movie', id)} />
+            <button className="btn block" onClick={() => setStatus('watchlist')}>
+              Move back to watchlist
+            </button>
+          </>
+        ) : (
+          <div className="row">
+            <button className="btn primary grow" onClick={() => setStatus('watched')}>
+              <Icon name="check" size={18} /> Mark watched
+            </button>
+            {!tracked && (
+              <button className="btn grow" onClick={() => setStatus('watchlist')}>
+                <Icon name="bookmark" size={18} /> Watchlist
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+
+      {details?.overview && <p className="overview">{details.overview}</p>}
+
+      <WhereToWatch kind="movie" id={id} title={title} pirate={pirateQuery(title, { year: releaseDate?.slice(0, 4) })} />
+
+      {tracked && (
+        <button
+          className="btn danger block spaced"
+          onClick={() => {
+            removeMovie(id);
+            toast(`Removed ${title}`);
+          }}
+        >
+          <Icon name="trash" size={18} /> Remove movie
+        </button>
+      )}
+    </>
+  );
+}

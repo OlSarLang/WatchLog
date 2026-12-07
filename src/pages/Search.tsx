@@ -1,0 +1,137 @@
+import { useEffect, useState } from 'react';
+import { useStore } from '../store';
+import { getMovie, getShow, searchMulti, toTrackedMovie, toTrackedShow, type TmdbSearchItem } from '../lib/tmdb';
+import { back, go } from '../lib/router';
+import { toast } from '../lib/toast';
+import { errMsg, haptic } from '../lib/util';
+import { Icon, Poster, Spinner } from '../components/ui';
+
+const cache = new Map<string, TmdbSearchItem[]>();
+
+export function SearchPage() {
+  const [q, setQ] = useState(() => sessionStorage.getItem('searchQuery') ?? '');
+  const [results, setResults] = useState<TmdbSearchItem[] | null>(() => cache.get(q.trim()) ?? null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  const [adding, setAdding] = useState<Set<string>>(new Set());
+  const shows = useStore((s) => s.shows);
+  const movies = useStore((s) => s.movies);
+
+  useEffect(() => {
+    sessionStorage.setItem('searchQuery', q);
+    const query = q.trim();
+    setError('');
+    if (!query) {
+      setResults(null);
+      return;
+    }
+    if (cache.has(query)) {
+      setResults(cache.get(query)!);
+      return;
+    }
+    let cancelled = false;
+    const t = setTimeout(async () => {
+      setLoading(true);
+      try {
+        const r = await searchMulti(query);
+        cache.set(query, r);
+        if (!cancelled) setResults(r);
+      } catch (e) {
+        if (!cancelled) setError(errMsg(e));
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    }, 300);
+    return () => {
+      cancelled = true;
+      clearTimeout(t);
+    };
+  }, [q]);
+
+  const add = async (r: TmdbSearchItem) => {
+    const key = `${r.media_type}${r.id}`;
+    setAdding((s) => new Set(s).add(key));
+    try {
+      if (r.media_type === 'tv') {
+        const d = await getShow(r.id);
+        useStore.getState().saveShows([toTrackedShow(d, 'watching')]);
+        toast(`Added ${d.name} to your shows`);
+      } else {
+        const d = await getMovie(r.id);
+        useStore.getState().saveMovie(toTrackedMovie(d, 'watchlist'));
+        toast(`Added ${d.title} to your watchlist`);
+      }
+      haptic();
+    } catch (e) {
+      toast(`Couldn't add: ${errMsg(e)}`);
+    } finally {
+      setAdding((s) => {
+        const n = new Set(s);
+        n.delete(key);
+        return n;
+      });
+    }
+  };
+
+  return (
+    <>
+      <header className="page-header">
+        <button className="icon-btn" onClick={back} aria-label="Back">
+          <Icon name="back" />
+        </button>
+        <label className="search-bar">
+          <Icon name="search" size={18} />
+          <input
+            autoFocus={!q}
+            type="search"
+            placeholder="Search shows & movies"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            enterKeyHint="search"
+          />
+        </label>
+      </header>
+      {error && <p className="error">{error}</p>}
+      {loading && !results && <Spinner />}
+      {results?.length === 0 && !loading && <p className="muted center">No results for “{q}”.</p>}
+      <div>
+        {results?.map((r) => {
+          const isTv = r.media_type === 'tv';
+          const title = (isTv ? r.name : r.title) ?? '';
+          const year = (isTv ? r.first_air_date : r.release_date)?.slice(0, 4);
+          const tracked = isTv ? shows[r.id] : movies[r.id];
+          const busy = adding.has(`${r.media_type}${r.id}`);
+          return (
+            <div className="result" key={`${r.media_type}${r.id}`} role="link" onClick={() => go(`/${isTv ? 'show' : 'movie'}/${r.id}`)}>
+              <Poster path={r.poster_path} title={title} size="w92" />
+              <div className="grow">
+                <div className="card-title">{title}</div>
+                <div className="muted small">
+                  <span className={`badge ${isTv ? 'tv' : 'movie'}`}>{isTv ? 'TV' : 'Movie'}</span> {year}
+                </div>
+                {r.overview && <div className="muted small clamp2">{r.overview}</div>}
+              </div>
+              {tracked ? (
+                <span className="added" aria-label="Added">
+                  <Icon name="check" size={20} />
+                </span>
+              ) : (
+                <button
+                  className="add-btn"
+                  disabled={busy}
+                  aria-label={isTv ? 'Add show' : 'Add to watchlist'}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    add(r);
+                  }}
+                >
+                  <Icon name="plus" size={20} />
+                </button>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </>
+  );
+}
