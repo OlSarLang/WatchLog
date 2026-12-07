@@ -41,6 +41,8 @@ export interface SyncState {
   error?: string;
   /** Technical details for a failed connection (app version, network addresses tried). */
   details?: string;
+  /** The devices found each other but couldn't connect directly: show how to stop the computer hiding its address. */
+  addressTip?: boolean;
   summary?: SyncSummary;
 }
 
@@ -292,11 +294,14 @@ function watchConnection(conn: DataConnection) {
 
 const loadPeer = () => import('peerjs').then((m) => m.Peer);
 
+const CONNECT_FAILED = 'The devices found each other but couldn’t connect directly.';
+const isConnectFailure = (e: unknown) => (e as { type?: string })?.type === 'negotiation-failed';
+
 function errorText(e: unknown): string {
   const type = (e as { type?: string })?.type;
   if (type === 'peer-unavailable') return 'No device is showing that code. Check it, and that the other screen is still open.';
-  if (type === 'negotiation-failed' || type === 'webrtc')
-    return 'The devices found each other but couldn’t connect directly. Check that both are on the same home network (not a guest Wi-Fi, no VPN), or use a backup file instead.';
+  if (type === 'negotiation-failed') return CONNECT_FAILED;
+  if (type === 'webrtc') return `${CONNECT_FAILED} Check that both are on the same home network (not a guest Wi-Fi, no VPN).`;
   if (type === 'network' || type === 'server-error' || type === 'socket-error' || type === 'socket-closed')
     return 'Couldn’t reach the pairing server. Check your internet connection.';
   if (type === 'browser-incompatible') return 'This browser can’t do direct device sync.';
@@ -337,7 +342,7 @@ export function hostSync(onState: (s: SyncState) => void): () => void {
       set({ phase: 'syncing', code });
       const watch = watchConnection(conn);
       runExchange(conn, 'host', set)
-        .catch((e) => set({ phase: 'error', error: errorText(e), details: watch.details() }))
+        .catch((e) => set({ phase: 'error', error: errorText(e), details: watch.details(), addressTip: isConnectFailure(e) }))
         .finally(() => {
           watch.stop();
           // Give the reply time to arrive; the guest hangs up once it has it.
@@ -382,7 +387,7 @@ export function joinSync(code: string, onState: (s: SyncState) => void): () => v
       const watch = watchConnection(conn);
       const timer = setTimeout(() => {
         if (started) return;
-        set({ phase: 'error', error: 'Couldn’t connect to the other device. Being on the same Wi-Fi helps.', details: watch.details() });
+        set({ phase: 'error', error: CONNECT_FAILED, details: watch.details(), addressTip: true });
         p.destroy();
       }, 25_000);
       conn.on('open', () => {
@@ -390,7 +395,7 @@ export function joinSync(code: string, onState: (s: SyncState) => void): () => v
         clearTimeout(timer);
       });
       runExchange(conn, 'guest', set)
-        .catch((e) => set({ phase: 'error', error: errorText(e), details: watch.details() }))
+        .catch((e) => set({ phase: 'error', error: errorText(e), details: watch.details(), addressTip: isConnectFailure(e) }))
         .finally(() => {
           watch.stop();
           clearTimeout(timer);

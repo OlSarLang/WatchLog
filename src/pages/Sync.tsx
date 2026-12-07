@@ -6,24 +6,6 @@ import { toast } from '../lib/toast';
 import { haptic } from '../lib/util';
 import { Icon, PageHeader, Spinner } from '../components/ui';
 
-/**
- * The scanner's camera, kept running until the sync has connected. While a page is using the camera,
- * browsers stop hiding this device's local network address, which lets the two devices find each other
- * on home networks where the hidden ".local" names don't get through (e.g. a wired PC and a phone on Wi-Fi).
- */
-let heldCamera: MediaStream | null = null;
-let heldTimer: ReturnType<typeof setTimeout> | undefined;
-function holdCamera(stream: MediaStream) {
-  releaseCamera();
-  heldCamera = stream;
-  heldTimer = setTimeout(releaseCamera, 2 * 60_000); // never longer than this
-}
-function releaseCamera() {
-  clearTimeout(heldTimer);
-  heldCamera?.getTracks().forEach((t) => t.stop());
-  heldCamera = null;
-}
-
 type Mode = { kind: 'choose' } | { kind: 'host' } | { kind: 'scan' } | { kind: 'join'; code: string };
 
 /**
@@ -41,18 +23,13 @@ export function SyncPage({ code, onboarding, onKey }: { code?: string; onboardin
     setState(null);
     const onState = (s: SyncState) => {
       setState(s);
-      if (s.phase === 'done' || s.phase === 'error') releaseCamera();
       if (s.phase === 'done') {
         haptic();
         // Opened from a sync link: don't sync again if the page is reloaded.
         if (location.hash.startsWith('#/sync/')) history.replaceState(null, '', '#/sync');
       }
     };
-    const stop = mode.kind === 'host' ? hostSync(onState) : joinSync(mode.code, onState);
-    return () => {
-      stop();
-      releaseCamera();
-    };
+    return mode.kind === 'host' ? hostSync(onState) : joinSync(mode.code, onState);
   }, [mode, attempt]);
 
   const reset = () => {
@@ -107,6 +84,7 @@ export function SyncPage({ code, onboarding, onKey }: { code?: string; onboardin
     body = (
       <div className="panel sync-result">
         <p className="error">{state.error}</p>
+        {state.addressTip && <AddressTip />}
         {state.details && (
           <details className="sync-details">
             <summary>Technical details</summary>
@@ -245,6 +223,54 @@ function HostCode({ code, onCancel }: { code: string; onCancel: () => void }) {
   );
 }
 
+/** The fix when the devices can't reach each other (e.g. a wired computer and a phone on Wi-Fi). */
+function AddressTip() {
+  const copy = (text: string) =>
+    navigator.clipboard.writeText(text).then(
+      () => toast('Copied'),
+      () => toast('Couldn’t copy'),
+    );
+  return (
+    <div className="sync-tip">
+      <p>
+        Browsers hide each device's local network address. On some home networks, like a computer on a cable and a phone
+        on Wi-Fi, the devices then can't find each other. Letting the <b>computer</b> show its address fixes it:
+      </p>
+      <p className="sync-tip-head">Firefox on the computer</p>
+      <ol>
+        <li>
+          Type <code>about:config</code> in the address bar and accept the warning
+        </li>
+        <li>
+          Search for{' '}
+          <button className="code-btn" onClick={() => copy('media.peerconnection.ice.obfuscate_host_addresses')}>
+            media.peerconnection.ice.obfuscate_host_addresses
+          </button>{' '}
+          (tap to copy) and switch it to <b>false</b>
+        </li>
+        <li>Restart Firefox</li>
+      </ol>
+      <p className="sync-tip-head">Chrome or Edge on the computer</p>
+      <ol>
+        <li>
+          Open{' '}
+          <button className="code-btn" onClick={() => copy('chrome://flags/#enable-webrtc-hide-local-ips-with-mdns')}>
+            chrome://flags/#enable-webrtc-hide-local-ips-with-mdns
+          </button>{' '}
+          (in Edge: <code>edge://flags</code>, same name)
+        </li>
+        <li>
+          Set it to <b>Disabled</b> and restart the browser
+        </li>
+      </ol>
+      <p className="muted">
+        Then show the QR code on the computer and scan it with the phone. The only effect is that websites using video
+        calls can see the computer's local address (like 192.168.1.20), which is the same in millions of homes.
+      </p>
+    </div>
+  );
+}
+
 function Working({ text, onCancel }: { text: string; onCancel: () => void }) {
   return (
     <div className="panel sync-result">
@@ -310,7 +336,6 @@ function Scanner({ onCode, onCancel }: { onCode: (code: string) => void; onCance
   const [attempt, setAttempt] = useState(0);
   const onCodeRef = useRef(onCode);
   onCodeRef.current = onCode;
-  const streamRef = useRef<MediaStream | null>(null);
 
   const found = (text: string | null) => {
     if (!text) return false;
@@ -320,11 +345,6 @@ function Scanner({ onCode, onCancel }: { onCode: (code: string) => void; onCance
       return false;
     }
     haptic();
-    // Hand the running camera over instead of stopping it (see holdCamera).
-    if (streamRef.current) {
-      holdCamera(streamRef.current);
-      streamRef.current = null;
-    }
     onCodeRef.current(code);
     return true;
   };
@@ -352,7 +372,6 @@ function Scanner({ onCode, onCancel }: { onCode: (code: string) => void; onCance
         return;
       }
       if (stopped) return stream.getTracks().forEach((t) => t.stop());
-      streamRef.current = stream;
       const video = videoRef.current!;
       video.srcObject = stream;
       await video.play().catch(() => {});
@@ -372,9 +391,7 @@ function Scanner({ onCode, onCancel }: { onCode: (code: string) => void; onCance
     return () => {
       stopped = true;
       clearTimeout(timer);
-      // Stop the camera unless it was handed over for the sync.
-      if (streamRef.current === stream) stream?.getTracks().forEach((t) => t.stop());
-      streamRef.current = null;
+      stream?.getTracks().forEach((t) => t.stop());
     };
   }, [attempt]);
 
