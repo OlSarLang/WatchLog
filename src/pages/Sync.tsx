@@ -6,6 +6,24 @@ import { toast } from '../lib/toast';
 import { haptic } from '../lib/util';
 import { Icon, PageHeader, Spinner } from '../components/ui';
 
+/**
+ * The scanner's camera, kept running until the sync has connected. While a page is using the camera,
+ * browsers stop hiding this device's local network address, which lets the two devices find each other
+ * on home networks where the hidden ".local" names don't get through (e.g. a wired PC and a phone on Wi-Fi).
+ */
+let heldCamera: MediaStream | null = null;
+let heldTimer: ReturnType<typeof setTimeout> | undefined;
+function holdCamera(stream: MediaStream) {
+  releaseCamera();
+  heldCamera = stream;
+  heldTimer = setTimeout(releaseCamera, 2 * 60_000); // never longer than this
+}
+function releaseCamera() {
+  clearTimeout(heldTimer);
+  heldCamera?.getTracks().forEach((t) => t.stop());
+  heldCamera = null;
+}
+
 type Mode = { kind: 'choose' } | { kind: 'host' } | { kind: 'scan' } | { kind: 'join'; code: string };
 
 /**
@@ -23,13 +41,18 @@ export function SyncPage({ code, onboarding, onKey }: { code?: string; onboardin
     setState(null);
     const onState = (s: SyncState) => {
       setState(s);
+      if (s.phase === 'done' || s.phase === 'error') releaseCamera();
       if (s.phase === 'done') {
         haptic();
         // Opened from a sync link: don't sync again if the page is reloaded.
         if (location.hash.startsWith('#/sync/')) history.replaceState(null, '', '#/sync');
       }
     };
-    return mode.kind === 'host' ? hostSync(onState) : joinSync(mode.code, onState);
+    const stop = mode.kind === 'host' ? hostSync(onState) : joinSync(mode.code, onState);
+    return () => {
+      stop();
+      releaseCamera();
+    };
   }, [mode, attempt]);
 
   const reset = () => {
@@ -270,6 +293,7 @@ function Scanner({ onCode, onCancel }: { onCode: (code: string) => void; onCance
   const [attempt, setAttempt] = useState(0);
   const onCodeRef = useRef(onCode);
   onCodeRef.current = onCode;
+  const streamRef = useRef<MediaStream | null>(null);
 
   const found = (text: string | null) => {
     if (!text) return false;
@@ -279,6 +303,11 @@ function Scanner({ onCode, onCancel }: { onCode: (code: string) => void; onCance
       return false;
     }
     haptic();
+    // Hand the running camera over instead of stopping it (see holdCamera).
+    if (streamRef.current) {
+      holdCamera(streamRef.current);
+      streamRef.current = null;
+    }
     onCodeRef.current(code);
     return true;
   };
@@ -306,6 +335,7 @@ function Scanner({ onCode, onCancel }: { onCode: (code: string) => void; onCance
         return;
       }
       if (stopped) return stream.getTracks().forEach((t) => t.stop());
+      streamRef.current = stream;
       const video = videoRef.current!;
       video.srcObject = stream;
       await video.play().catch(() => {});
@@ -325,7 +355,9 @@ function Scanner({ onCode, onCancel }: { onCode: (code: string) => void; onCance
     return () => {
       stopped = true;
       clearTimeout(timer);
-      stream?.getTracks().forEach((t) => t.stop());
+      // Stop the camera unless it was handed over for the sync.
+      if (streamRef.current === stream) stream?.getTracks().forEach((t) => t.stop());
+      streamRef.current = null;
     };
   }, [attempt]);
 

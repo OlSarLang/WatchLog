@@ -235,11 +235,23 @@ function guarded(onState: (s: SyncState) => void) {
   };
 }
 
+// PeerJS's built-in relay (TURN) servers are gone, so only list working STUN servers.
+const PEER_OPTS = {
+  config: {
+    iceServers: [
+      { urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] },
+      { urls: 'stun:stun.cloudflare.com:3478' },
+    ],
+  },
+};
+
 const loadPeer = () => import('peerjs').then((m) => m.Peer);
 
 function errorText(e: unknown): string {
   const type = (e as { type?: string })?.type;
   if (type === 'peer-unavailable') return 'No device is showing that code. Check it, and that the other screen is still open.';
+  if (type === 'negotiation-failed' || type === 'webrtc')
+    return 'The devices found each other but couldn’t connect directly. Check that both are on the same home network (not a guest Wi-Fi, no VPN), or use a backup file instead.';
   if (type === 'network' || type === 'server-error' || type === 'socket-error' || type === 'socket-closed')
     return 'Couldn’t reach the pairing server. Check your internet connection.';
   if (type === 'browser-incompatible') return 'This browser can’t do direct device sync.';
@@ -259,7 +271,7 @@ export function hostSync(onState: (s: SyncState) => void): () => void {
     const Peer = await loadPeer();
     if (cancelled) return;
     const code = makeCode();
-    const p = new Peer(PREFIX + code);
+    const p = new Peer(PREFIX + code, PEER_OPTS);
     peer = p;
     p.on('open', () => {
       set({ phase: 'waiting', code });
@@ -315,7 +327,7 @@ export function joinSync(code: string, onState: (s: SyncState) => void): () => v
     set({ phase: 'connecting', code });
     const Peer = await loadPeer();
     if (cancelled) return;
-    const p = new Peer();
+    const p = new Peer(PEER_OPTS);
     peer = p;
     let started = false;
     p.on('open', () => {
