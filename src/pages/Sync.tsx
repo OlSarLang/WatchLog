@@ -226,12 +226,62 @@ interface BarcodeDetectorClass {
   getSupportedFormats(): Promise<string[]>;
 }
 
+const getBarcodeDetector = async (): Promise<BarcodeDetectorLike | null> => {
+  const BD = (window as unknown as { BarcodeDetector?: BarcodeDetectorClass }).BarcodeDetector;
+  if (!BD || !(await BD.getSupportedFormats().catch((): string[] => [])).includes('qr_code')) return null;
+  return new BD({ formats: ['qr_code'] });
+};
+
+/** Returns a function that reads a QR code from a video frame or picture, using the browser's own reader if it has one. */
+async function qrReader(): Promise<(src: HTMLVideoElement | ImageBitmap, maxSide?: number) => Promise<string | null>> {
+  const d = await getBarcodeDetector();
+  if (d) return async (src) => (await d.detect(src))[0]?.rawValue ?? null;
+  const jsQR = (await import('jsqr')).default;
+  const canvas = document.createElement('canvas');
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
+  return async (src, maxSide = 720) => {
+    const sw = src instanceof HTMLVideoElement ? src.videoWidth : src.width;
+    const sh = src instanceof HTMLVideoElement ? src.videoHeight : src.height;
+    if (!sw) return null;
+    const scale = Math.min(1, maxSide / Math.max(sw, sh));
+    const w = (canvas.width = Math.round(sw * scale));
+    const h = (canvas.height = Math.round(sh * scale));
+    ctx.drawImage(src, 0, 0, w, h);
+    return jsQR(ctx.getImageData(0, 0, w, h).data, w, h, { inversionAttempts: 'attemptBoth' })?.data ?? null;
+  };
+}
+
+/** Ask for the back camera; if the browser balks at that, take any camera. */
+async function openCamera() {
+  try {
+    return await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
+  } catch (e) {
+    if ((e as Error)?.name === 'AbortError') throw e;
+    return await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+  }
+}
+
 function Scanner({ onCode, onCancel }: { onCode: (code: string) => void; onCancel: () => void }) {
   const videoRef = useRef<HTMLVideoElement>(null);
+  const photoRef = useRef<HTMLInputElement>(null);
   const [error, setError] = useState('');
   const [wrong, setWrong] = useState(false);
+  const [reading, setReading] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const onCodeRef = useRef(onCode);
   onCodeRef.current = onCode;
+
+  const found = (text: string | null) => {
+    if (!text) return false;
+    const code = parseCode(text);
+    if (!code) {
+      setWrong(true);
+      return false;
+    }
+    haptic();
+    onCodeRef.current(code);
+    return true;
+  };
 
   useEffect(() => {
     let stopped = false;
@@ -239,17 +289,19 @@ function Scanner({ onCode, onCancel }: { onCode: (code: string) => void; onCance
     let timer: ReturnType<typeof setTimeout> | undefined;
     (async () => {
       if (!navigator.mediaDevices?.getUserMedia) {
-        setError('There’s no camera available here. Type the code instead.');
+        setError('This browser can’t use the camera live here.');
         return;
       }
       try {
-        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
+        stream = await openCamera();
       } catch (e) {
         const name = (e as Error)?.name;
         setError(
           name === 'NotAllowedError'
-            ? 'Camera access was blocked. Allow it in the browser’s site settings, or type the code instead.'
-            : 'Couldn’t start the camera. Type the code instead.',
+            ? 'The browser blocked the camera for this site.'
+            : name === 'NotReadableError'
+              ? 'The camera is busy in another app.'
+              : `Couldn’t start the camera (${name || 'unknown error'}).`,
         );
         return;
       }
@@ -257,39 +309,12 @@ function Scanner({ onCode, onCancel }: { onCode: (code: string) => void; onCance
       const video = videoRef.current!;
       video.srcObject = stream;
       await video.play().catch(() => {});
-
-      let detect: (v: HTMLVideoElement) => Promise<string | null>;
-      const BD = (window as unknown as { BarcodeDetector?: BarcodeDetectorClass }).BarcodeDetector;
-      if (BD && (await BD.getSupportedFormats().catch((): string[] => [])).includes('qr_code')) {
-        const d = new BD({ formats: ['qr_code'] });
-        detect = async (v) => (await d.detect(v))[0]?.rawValue ?? null;
-      } else {
-        const jsQR = (await import('jsqr')).default;
-        const canvas = document.createElement('canvas');
-        const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
-        detect = async (v) => {
-          if (!v.videoWidth) return null;
-          const scale = Math.min(1, 720 / Math.max(v.videoWidth, v.videoHeight));
-          const w = (canvas.width = Math.round(v.videoWidth * scale));
-          const h = (canvas.height = Math.round(v.videoHeight * scale));
-          ctx.drawImage(v, 0, 0, w, h);
-          return jsQR(ctx.getImageData(0, 0, w, h).data, w, h, { inversionAttempts: 'dontInvert' })?.data ?? null;
-        };
-      }
+      const read = await qrReader();
 
       const tick = async () => {
         if (stopped) return;
         try {
-          const text = await detect(video);
-          if (text) {
-            const code = parseCode(text);
-            if (code) {
-              haptic();
-              onCodeRef.current(code);
-              return;
-            }
-            setWrong(true);
-          }
+          if (found(await read(video))) return;
         } catch {
           // A bad frame; try the next one.
         }
@@ -302,23 +327,64 @@ function Scanner({ onCode, onCancel }: { onCode: (code: string) => void; onCance
       clearTimeout(timer);
       stream?.getTracks().forEach((t) => t.stop());
     };
-  }, []);
+  }, [attempt]);
+
+  // Fallback that needs no camera permission: take a photo with the phone's camera app and read the code from it.
+  const readPhoto = async (file: File | undefined) => {
+    if (!file) return;
+    setReading(true);
+    setWrong(false);
+    try {
+      const bmp = await createImageBitmap(file);
+      const read = await qrReader();
+      for (const size of [1000, 1600, 600]) {
+        const text = await read(bmp, size).catch(() => null);
+        if (text) {
+          if (!found(text)) setReading(false);
+          return;
+        }
+      }
+      toast('Couldn’t find a QR code in that photo. Try again a little closer, or type the code.', undefined, 6000);
+    } catch {
+      toast('Couldn’t read that photo', undefined, 5000);
+    }
+    setReading(false);
+    if (photoRef.current) photoRef.current.value = '';
+  };
 
   return (
     <div className="panel sync-scan">
       {error ? (
-        <p className="error">{error}</p>
-      ) : (
         <>
-          <div className="sync-video">
-            <video ref={videoRef} playsInline muted />
-            <div className="sync-frame" />
-          </div>
+          <p className="error">{error}</p>
           <p className="muted small">
-            {wrong ? 'That QR code isn’t from Watchlog. ' : ''}Point the camera at the QR code on the other device.
+            In Firefox: tap the lock icon left of the address → clear or allow the <b>Camera</b> permission, then tap Try
+            again. In Chrome: lock icon → Permissions → Camera. Or take a photo of the code below instead.
           </p>
+          <button
+            className="btn block"
+            onClick={() => {
+              setError('');
+              setAttempt((x) => x + 1);
+            }}
+          >
+            Try again
+          </button>
         </>
+      ) : (
+        <div className="sync-video">
+          <video ref={videoRef} playsInline muted />
+          <div className="sync-frame" />
+        </div>
       )}
+      <p className="muted small">
+        {wrong ? 'That QR code isn’t from Watchlog. ' : ''}
+        {error ? '' : 'Point the camera at the QR code on the other device.'}
+      </p>
+      <button className={`btn block${error ? ' primary' : ''}`} disabled={reading} onClick={() => photoRef.current?.click()}>
+        <Icon name="camera" size={18} /> {reading ? 'Reading photo…' : 'Take a photo of the code instead'}
+      </button>
+      <input ref={photoRef} type="file" accept="image/*" capture="environment" hidden onChange={(e) => readPhoto(e.target.files?.[0])} />
       <button className="btn block" onClick={onCancel}>
         {error ? 'Back' : 'Cancel'}
       </button>
