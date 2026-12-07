@@ -3,24 +3,32 @@ import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 import { execSync } from 'node:child_process';
 
-// Shown in Profile as the app's version: build date + git commit.
+// The app's version: build time (UTC, shown in local time in Profile) + git commit.
 function version() {
-  const d = new Date().toISOString().slice(0, 16).replace('T', ' ');
+  const d = new Date().toISOString().slice(0, 16) + 'Z';
   try {
     return `${d} · ${execSync('git rev-parse --short HEAD').toString().trim()}`;
   } catch {
     return d;
   }
 }
+const VERSION = version();
 
 export default defineConfig({
   base: './',
-  define: { __APP_VERSION__: JSON.stringify(version()) },
+  define: { __APP_VERSION__: JSON.stringify(VERSION) },
   // Polling: Windows file-change events sometimes get dropped when a file is saved twice in quick
   // succession, which left the dev server serving a half-edited file (blank page / crashes).
   server: { host: true, watch: { usePolling: true, interval: 250 } },
   plugins: [
     react(),
+    {
+      // version.json sits next to the app, so an open app can tell whether a newer one is live.
+      name: 'version-file',
+      generateBundle() {
+        this.emitFile({ type: 'asset', fileName: 'version.json', source: JSON.stringify({ version: VERSION }) });
+      },
+    },
     VitePWA({
       registerType: 'autoUpdate',
       includeAssets: ['favicon.svg', 'apple-touch-icon.png'],

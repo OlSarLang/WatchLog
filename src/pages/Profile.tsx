@@ -12,7 +12,7 @@ import { DEFAULT_PIRATE_URL, getPirateTemplate, setPirateTemplate } from '../lib
 import { Icon, KeyForm, PageHeader, ThemeSwitcher } from '../components/ui';
 import { getApiKey } from '../lib/tmdb';
 import { useUnmatched } from '../lib/unmatched';
-import { checkForUpdate } from '../lib/update';
+import { checkForUpdate, versionLabel } from '../lib/update';
 import { downloadHistoryCsv, downloadLetterboxdCsv, downloadLibraryCsv } from '../lib/exportData';
 
 /** Current TMDB key: hidden by default, with Show and Copy. */
@@ -82,7 +82,7 @@ function VersionInfo() {
   const [state, setState] = useState<'idle' | 'checking' | 'latest' | 'updating' | 'unavailable'>('idle');
   return (
     <div className="version-info">
-      <span className="faint small">Version {__APP_VERSION__}</span>
+      <span className="faint small">Version {versionLabel()}</span>
       <button
         className="btn small"
         disabled={state === 'checking' || state === 'updating'}
@@ -99,7 +99,7 @@ function VersionInfo() {
       </button>
       {state === 'latest' && <span className="muted small">You have the latest version.</span>}
       {state === 'updating' && <span className="muted small">Updating… the app reloads in a moment.</span>}
-      {state === 'unavailable' && <span className="muted small">Can't check here. Updates install by themselves when the app opens.</span>}
+      {state === 'unavailable' && <span className="muted small">Couldn't reach the website to check. Try again when you're online.</span>}
     </div>
   );
 }
