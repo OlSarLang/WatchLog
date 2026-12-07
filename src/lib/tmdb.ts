@@ -125,6 +125,10 @@ export interface TmdbSearchItem {
   first_air_date?: string;
   release_date?: string;
   overview?: string;
+  // People only
+  profile_path?: string | null;
+  known_for_department?: string;
+  known_for?: { title?: string; name?: string }[];
 }
 
 interface Paged<T> {
@@ -166,7 +170,8 @@ export function pickReleases(d: TmdbMovie, region = getRegion()): MovieReleases 
 
 export async function searchMulti(query: string) {
   const r = await tmdb<Paged<TmdbSearchItem>>('/search/multi', { query, include_adult: 'false' });
-  return r.results.filter((x) => x.media_type === 'tv' || x.media_type === 'movie');
+  // Shows, movies and people (actors, directors), in TMDB's order of relevance.
+  return r.results.filter((x) => x.media_type === 'tv' || x.media_type === 'movie' || (x.media_type === 'person' && !!x.name));
 }
 export async function searchTv(query: string, year?: number) {
   return (await tmdb<Paged<TmdbSearchItem>>('/search/tv', { query, first_air_date_year: year })).results;

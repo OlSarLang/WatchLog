@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import { create } from 'zustand';
-import { pauseKey, useStore } from '../store';
+import { episodeRatingKey, pauseKey, useStore } from '../store';
 import type { Ep, TrackedShow } from '../types';
-import { epKey, fmtEp, isAired } from '../lib/episodes';
+import { earlierUnwatched, epKey, fmtEp, isAired } from '../lib/episodes';
 import { getEpisodeGuests, img, type CastMember, type TmdbEpisode } from '../lib/tmdb';
 import { pirateQuery } from '../lib/pirate';
 import { fmtDate, todayStr } from '../lib/util';
@@ -11,6 +11,7 @@ import { PauseEditor } from './PauseEditor';
 import { PirateButton } from './PirateButton';
 import { initials } from './CastRow';
 import { Icon } from './ui';
+import { RatingPanel } from './rating';
 
 /** Which episode's details are open (one at a time). */
 export const useEpisodeSheet = create<{ ep: TmdbEpisode | null }>(() => ({ ep: null }));
@@ -83,9 +84,11 @@ export function EpisodeSheet({ show, onToggle, ensureTracked }: { show: TrackedS
               className={`btn ${isWatched ? 'watched-btn' : 'primary'}`}
               disabled={!aired && !isWatched}
               onClick={() => {
+                // If earlier episodes are unwatched, close so the "mark earlier episodes too?" question in
+                // the list is visible. Otherwise stay open, so the episode can be rated straight away.
+                const askEarlier = !isWatched && earlierUnwatched(show, useStore.getState().watched[show.id] ?? {}, ref.season, ref.episode).length > 0;
                 onToggle(ref, isWatched);
-                // Close, so a "mark earlier episodes too?" question in the list is visible.
-                if (!isWatched) close();
+                if (askEarlier) close();
               }}
             >
               <Icon name="check" size={18} /> {isWatched ? 'Watched' : 'Mark watched'}
@@ -95,6 +98,7 @@ export function EpisodeSheet({ show, onToggle, ensureTracked }: { show: TrackedS
           {isWatched && (
             <DateEdit at={watchedAt} onChange={(t) => useStore.getState().setEpisodeWatchedAt(show.id, ref, t)} className="small" />
           )}
+          {isWatched && <RatingPanel ratingKey={episodeRatingKey(show.id, ref.season, ref.episode)} title="Rate this episode" compact />}
           {!isWatched && aired && <PauseEditor pauseKey={pauseKey(show.id, ref.season, ref.episode)} onBeforeSave={ensureTracked} />}
 
           {guests && guests.length > 0 && (

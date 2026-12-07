@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
 import { useStore } from '../store';
-import { getMovie, getShow, searchMulti, toTrackedMovie, toTrackedShow, type TmdbSearchItem } from '../lib/tmdb';
+import { getMovie, getShow, img, searchMulti, toTrackedMovie, toTrackedShow, type TmdbSearchItem } from '../lib/tmdb';
 import { back, go } from '../lib/router';
 import { toast } from '../lib/toast';
 import { errMsg, haptic } from '../lib/util';
 import { Icon, Poster, Spinner } from '../components/ui';
+import { initials } from '../components/CastRow';
 
 const cache = new Map<string, TmdbSearchItem[]>();
 
@@ -84,7 +85,7 @@ export function SearchPage() {
           <input
             autoFocus={!q}
             type="search"
-            placeholder="Search shows & movies"
+            placeholder="Search shows, movies & people"
             value={q}
             onChange={(e) => setQ(e.target.value)}
             enterKeyHint="search"
@@ -96,6 +97,7 @@ export function SearchPage() {
       {results?.length === 0 && !loading && <p className="muted center">No results for “{q}”.</p>}
       <div>
         {results?.map((r) => {
+          if (r.media_type === 'person') return <PersonResult key={`person${r.id}`} p={r} />;
           const isTv = r.media_type === 'tv';
           const title = (isTv ? r.name : r.title) ?? '';
           const year = (isTv ? r.first_air_date : r.release_date)?.slice(0, 4);
@@ -133,5 +135,28 @@ export function SearchPage() {
         })}
       </div>
     </>
+  );
+}
+
+function PersonResult({ p }: { p: TmdbSearchItem }) {
+  const name = p.name ?? '';
+  const known = (p.known_for ?? [])
+    .map((k) => k.title ?? k.name)
+    .filter(Boolean)
+    .slice(0, 3)
+    .join(', ');
+  return (
+    <div className="result" role="link" onClick={() => go(`/person/${p.id}`)}>
+      <div className="result-person">
+        {p.profile_path ? <img src={img(p.profile_path, 'w185')} alt="" loading="lazy" /> : <span>{initials(name)}</span>}
+      </div>
+      <div className="grow">
+        <div className="card-title">{name}</div>
+        <div className="muted small">
+          <span className="badge person">Person</span> {p.known_for_department === 'Acting' ? 'Actor' : p.known_for_department}
+        </div>
+        {known && <div className="muted small clamp2">Known for {known}</div>}
+      </div>
+    </div>
   );
 }

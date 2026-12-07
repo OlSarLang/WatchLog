@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useMemo, useState } from 'react';
-import { pauseKey, ratingKey, seasonRatingKey, useStore } from '../store';
+import { episodeRatingKey, pauseKey, ratingKey, seasonRatingKey, useStore } from '../store';
 import { RatingBadge, RatingPanel } from '../components/rating';
 import { WhereToWatch } from '../components/WhereToWatch';
 import { PirateButton } from '../components/PirateButton';
@@ -363,12 +363,15 @@ function EpisodeRow({
   const isWatched = !!watchedAt;
   const aired = isAired(show, ref.season, ref.episode) || (!!ep.air_date && ep.air_date <= todayStr());
   const paused = useStore((s) => s.paused[pauseKey(show.id, ref.season, ref.episode)]);
+  const rating = useStore((s) => s.ratings[episodeRatingKey(show.id, ref.season, ref.episode)]);
   return (
     <div className={`episode${aired ? '' : ' unaired'}`}>
       <div className="ep-num">{ep.episode_number}</div>
       {/* Tap the title for the episode's details; the checkmark stays the quick way to mark it. */}
       <div className="grow ep-open" role="button" tabIndex={0} onClick={() => openEpisode(ep)} onKeyDown={(e) => e.key === 'Enter' && openEpisode(ep)}>
-        <div className="ep-title">{ep.name}</div>
+        <div className="ep-title">
+          {ep.name} <RatingBadge rating={rating} inline />
+        </div>
         <div className="muted small">
           {fmtDate(ep.air_date)}
           {ep.runtime ? ` · ${ep.runtime} min` : ''}

@@ -2565,3 +2565,39 @@ svg.spin {
   text-align: left;
   cursor: pointer;
 }
+
+/* ---------- people in search ---------- */
+.result-person {
+  width: 52px;
+  height: 52px;
+  flex: none;
+  border-radius: 50%;
+  overflow: hidden;
+  background: var(--bg3);
+  display: grid;
+  place-items: center;
+  font-weight: 800;
+  color: var(--muted);
+}
+.result-person img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.badge.person {
+  background: #2f4a3a;
+  color: #a6e8c0;
+}
+:root[data-theme='light'] .badge.person {
+  background: #d7f3e2;
+  color: #1d6b3f;
+}
+
+/* ---------- export ---------- */
+.export-block {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}

@@ -24,6 +24,40 @@ export default defineConfig({
     VitePWA({
       registerType: 'autoUpdate',
       includeAssets: ['favicon.svg', 'apple-touch-icon.png'],
+      // Offline: keep posters and TMDB answers on the device, so the app still looks complete
+      // without a connection (plane, subway). Your library itself is always stored locally.
+      workbox: {
+        runtimeCaching: [
+          {
+            // Posters, backdrops, photos. They never change for a given URL, so the saved copy is used first.
+            urlPattern: ({ url }) => url.origin === 'https://image.tmdb.org',
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'tmdb-images',
+              expiration: { maxEntries: 2500, maxAgeSeconds: 90 * 24 * 3600, purgeOnQuotaError: true },
+              cacheableResponse: { statuses: [200] },
+              plugins: [
+                {
+                  // Fetch as a CORS request (TMDB allows it) so the browser can measure the real size.
+                  // Images fetched the default way count as several MB each against the storage limit.
+                  requestWillFetch: async ({ request }) => new Request(request.url, { mode: 'cors', credentials: 'omit' }),
+                },
+              ],
+            },
+          },
+          {
+            // Season episode lists, cast, people etc.: always ask TMDB first, use the saved answer when offline.
+            urlPattern: ({ url }) => url.origin === 'https://api.themoviedb.org',
+            handler: 'NetworkFirst',
+            options: {
+              cacheName: 'tmdb-api',
+              networkTimeoutSeconds: 6,
+              expiration: { maxEntries: 600, maxAgeSeconds: 30 * 24 * 3600, purgeOnQuotaError: true },
+              cacheableResponse: { statuses: [200] },
+            },
+          },
+        ],
+      },
       manifest: {
         name: 'Watchlog',
         short_name: 'Watchlog',

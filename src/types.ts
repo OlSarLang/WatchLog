@@ -70,7 +70,7 @@ export interface Rating {
 }
 
 /**
- * Ratings keyed by "show:<id>", "season:<showId>:<n>" or "movie:<id>".
+ * Ratings keyed by "show:<id>", "season:<showId>:<n>", "episode:<showId>:<season>:<episode>" or "movie:<id>".
  * Kept apart from show/movie data so refreshes never wipe them.
  */
 export type RatingMap = Record<string, Rating>;

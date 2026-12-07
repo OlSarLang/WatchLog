@@ -13,6 +13,7 @@ import { Icon, KeyForm, PageHeader, ThemeSwitcher } from '../components/ui';
 import { getApiKey } from '../lib/tmdb';
 import { useUnmatched } from '../lib/unmatched';
 import { checkForUpdate } from '../lib/update';
+import { downloadHistoryCsv, downloadLetterboxdCsv, downloadLibraryCsv } from '../lib/exportData';
 
 /** Current TMDB key: hidden by default, with Show and Copy. */
 function ApiKeyView() {
@@ -257,6 +258,29 @@ export function ProfilePage() {
           <input ref={fileRef} type="file" accept=".json,application/json" hidden onChange={(e) => importBackup(e.target.files?.[0])} />
         </div>
         <p className="faint small drop-tip">Tip: on a computer you can also drag a backup file anywhere onto this window.</p>
+        <div className="export-block">
+          <p className="muted small">
+            <b>Export</b> as a spreadsheet (opens in Excel, Google Sheets, Numbers), or your watched movies for
+            Letterboxd's importer.
+          </p>
+          <div className="row wrap">
+            <button className="btn small grow" onClick={downloadLibraryCsv}>
+              Library (CSV)
+            </button>
+            <button className="btn small grow" onClick={downloadHistoryCsv}>
+              Watch history (CSV)
+            </button>
+            <button
+              className="btn small grow"
+              onClick={() => {
+                const n = downloadLetterboxdCsv();
+                toast(n ? `Saved ${n} movies. Upload the file at letterboxd.com/import` : 'No watched movies to export yet', undefined, 6000);
+              }}
+            >
+              For Letterboxd
+            </button>
+          </div>
+        </div>
       </div>
 
       <h2 className="section">Auto-backup folder</h2>

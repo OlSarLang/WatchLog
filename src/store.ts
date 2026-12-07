@@ -128,6 +128,7 @@ function withoutItem(lists: Record<string, CustomList>, item: string) {
 
 export const ratingKey = (kind: 'show' | 'movie', id: number) => `${kind}:${id}`;
 export const seasonRatingKey = (showId: number, season: number) => `season:${showId}:${season}`;
+export const episodeRatingKey = (showId: number, season: number, episode: number) => `episode:${showId}:${season}:${episode}`;
 
 export const useStore = create<State>()(
   persist(
@@ -162,7 +163,7 @@ export const useStore = create<State>()(
           delete shows[id];
           delete watched[id];
           delete ratings[ratingKey('show', id)];
-          for (const k of Object.keys(ratings)) if (k.startsWith(`season:${id}:`)) delete ratings[k];
+          for (const k of Object.keys(ratings)) if (k.startsWith(`season:${id}:`) || k.startsWith(`episode:${id}:`)) delete ratings[k];
           return {
             shows,
             watched,
