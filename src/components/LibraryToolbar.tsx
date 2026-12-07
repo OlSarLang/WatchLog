@@ -1,5 +1,6 @@
 import { SORT_IDS, SORT_LABELS, type SortId } from '../lib/library';
 import { Icon } from './ui';
+import { TileSizeButton } from './TileSizeButton';
 
 /** Search box + sort menu above the Shows / Movies grids. */
 export function LibraryToolbar({
@@ -35,6 +36,7 @@ export function LibraryToolbar({
           ))}
         </select>
       </span>
+      <TileSizeButton />
     </div>
   );
 }

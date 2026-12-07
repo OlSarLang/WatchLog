@@ -13,7 +13,6 @@ import { Icon, KeyForm, PageHeader, ThemeSwitcher } from '../components/ui';
 import { getApiKey } from '../lib/tmdb';
 import { useUnmatched } from '../lib/unmatched';
 import { checkForUpdate } from '../lib/update';
-import { getTileSize, setTileSize, type TileSize } from '../lib/tiles';
 
 /** Current TMDB key: hidden by default, with Show and Copy. */
 function ApiKeyView() {
@@ -74,37 +73,6 @@ function RegionSetting() {
         </select>
       </span>
     </label>
-  );
-}
-
-/** Small / Medium / Large posters on the grids. */
-function TileSizeSetting() {
-  const [size, setSize] = useState(getTileSize);
-  const options: [TileSize, string][] = [
-    ['small', 'Small'],
-    ['medium', 'Medium'],
-    ['large', 'Large'],
-  ];
-  return (
-    <div className="row between">
-      <span>Poster size</span>
-      <div className="segmented" role="radiogroup" aria-label="Poster size">
-        {options.map(([id, label]) => (
-          <button
-            key={id}
-            role="radio"
-            aria-checked={size === id}
-            className={size === id ? 'active' : ''}
-            onClick={() => {
-              setTileSize(id);
-              setSize(id);
-            }}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
-    </div>
   );
 }
 
@@ -300,7 +268,6 @@ export function ProfilePage() {
       <h2 className="section">Settings</h2>
       <div className="panel">
         <RegionSetting />
-        <TileSizeSetting />
         <PirateSetting />
         <div className="row between">
           <span>TMDB API key</span>

@@ -7,6 +7,7 @@ import { Empty, Icon, PageHeader, Poster, ProgressBar, Spinner, Tabs } from '../
 import { RatingBadge } from '../components/rating';
 import { QuickWatchButton } from '../components/QuickWatch';
 import { useStableList } from '../lib/stableList';
+import { TileSizeButton } from '../components/TileSizeButton';
 
 type Tab = 'released' | 'upcoming';
 type Kind = 'all' | 'movie' | 'tv';
@@ -104,6 +105,9 @@ export function McuPage({ from }: { from?: 'tv' | 'movie' }) {
             {label}
           </button>
         ))}
+        <span className="chips-end">
+          <TileSizeButton />
+        </span>
       </div>
 
       {error && !data ? (

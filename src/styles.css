@@ -2366,3 +2366,30 @@ svg.spin {
   font-size: inherit;
   margin: 0;
 }
+
+/* Poster size toggle next to grids */
+.tile-size-btn {
+  flex: none;
+  width: 42px;
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+  background: var(--bg3);
+  color: var(--muted);
+  transition: transform 0.1s;
+}
+.tile-size-btn:active {
+  transform: scale(0.9);
+}
+.chips-end {
+  margin-left: auto;
+  display: flex;
+  padding-left: 8px;
+}
+.chips-end .tile-size-btn,
+.tight-row .tile-size-btn {
+  height: 38px;
+}
+.row.tight-row {
+  gap: 8px;
+}

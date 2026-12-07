@@ -8,6 +8,7 @@ import { RatingBadge } from '../components/rating';
 import { QuickWatchButton } from '../components/QuickWatch';
 import { initials } from '../components/CastRow';
 import { useStableList } from '../lib/stableList';
+import { TileSizeButton } from '../components/TileSizeButton';
 
 type Kind = 'all' | 'movie' | 'tv';
 type Order = 'popular' | 'newest';
@@ -125,11 +126,14 @@ export function PersonPage({ id }: { id: number }) {
             </button>
           ))}
         </div>
-        <span className="select-wrap lib-sort">
-          <select value={order} onChange={(e) => setOrder(e.target.value as Order)} aria-label="Sort">
-            <option value="popular">Best known</option>
-            <option value="newest">Newest</option>
-          </select>
+        <span className="row tight-row">
+          <span className="select-wrap lib-sort">
+            <select value={order} onChange={(e) => setOrder(e.target.value as Order)} aria-label="Sort">
+              <option value="popular">Best known</option>
+              <option value="newest">Newest</option>
+            </select>
+          </span>
+          <TileSizeButton />
         </span>
       </div>
 
