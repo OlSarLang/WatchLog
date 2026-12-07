@@ -65,9 +65,19 @@ export interface Rating {
  */
 export type RatingMap = Record<string, Rating>;
 
+/** A user-made list ("Halloween", "Watch with partner"). Items are "show:<id>" / "movie:<id>". */
+export interface CustomList {
+  id: string;
+  name: string;
+  items: string[];
+  createdAt: number;
+  updatedAt: number;
+}
+
 export interface AppData {
   shows: Record<number, TrackedShow>;
   movies: Record<number, TrackedMovie>;
   watched: WatchedMap;
   ratings: RatingMap;
+  lists: Record<string, CustomList>;
 }

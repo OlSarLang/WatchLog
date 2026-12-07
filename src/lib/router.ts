@@ -10,7 +10,8 @@ export type RouteName =
   | 'search'
   | 'import'
   | 'show'
-  | 'movie';
+  | 'movie'
+  | 'person';
 export interface Route {
   name: RouteName;
   id?: number;
@@ -22,7 +23,7 @@ const SIMPLE: RouteName[] = ['upcoming', 'shows', 'movies', 'mcu', 'profile', 's
 
 export function parseHash(hash: string): Route {
   const [a = '', b] = hash.replace(/^#\/?/, '').split('/');
-  if ((a === 'show' || a === 'movie') && Number(b) > 0) return { name: a, id: Number(b), hash };
+  if ((a === 'show' || a === 'movie' || a === 'person') && Number(b) > 0) return { name: a, id: Number(b), hash };
   if ((SIMPLE as string[]).includes(a)) return { name: a as RouteName, param: b, hash };
   return { name: 'upnext', hash: '#/' };
 }

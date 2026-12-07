@@ -281,7 +281,7 @@ export async function runImport(
   const tick = () => onProgress({ done: ++done, total });
   onProgress({ done: 0, total });
 
-  const data: AppData = { shows: {}, movies: {}, watched: {}, ratings: {} };
+  const data: AppData = { shows: {}, movies: {}, watched: {}, ratings: {}, lists: {} };
   const meta = new Map<number, { archived: boolean }>();
   const unmatched: string[] = [];
   const fuzzy: string[] = [];

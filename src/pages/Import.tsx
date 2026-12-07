@@ -49,7 +49,9 @@ export function ImportPage({ source }: { source: keyof typeof SOURCES }) {
   const [outcome, setOutcome] = useState<ImportOutcome | null>(null);
   const [error, setError] = useState('');
 
-  const onFiles = async (files: FileList | null) => {
+  const [dragging, setDragging] = useState(false);
+
+  const onFiles = async (files: FileList | File[] | null) => {
     if (!files?.length) return;
     setError('');
     setStage('reading');
@@ -90,8 +92,23 @@ export function ImportPage({ source }: { source: keyof typeof SOURCES }) {
       {error && <p className="error">{error}</p>}
 
       {stage === 'pick' && (
-        <div className="panel">
+        <div
+          className={`panel drop-zone${dragging ? ' dragging' : ''}`}
+          onDragOver={(e) => {
+            e.preventDefault();
+            setDragging(true);
+          }}
+          onDragLeave={(e) => {
+            if (!e.currentTarget.contains(e.relatedTarget as Node)) setDragging(false);
+          }}
+          onDrop={(e) => {
+            e.preventDefault();
+            setDragging(false);
+            onFiles([...e.dataTransfer.files]);
+          }}
+        >
           {src.help}
+          <div className="drop-hint">Drag the files here, or</div>
           <label className="btn primary block">
             Choose files
             <input type="file" multiple accept={src.accept} hidden onChange={(e) => onFiles(e.target.files)} />

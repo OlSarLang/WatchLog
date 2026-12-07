@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { createJSONStorage, persist, type StateStorage } from 'zustand/middleware';
 import { del, get, set as idbSet } from 'idb-keyval';
-import type { AppData, Ep, MovieStatus, Rating, ShowStatus, TrackedMovie, TrackedShow } from './types';
+import type { AppData, CustomList, Ep, MovieStatus, Rating, ShowStatus, TrackedMovie, TrackedShow } from './types';
 import { epKey, isEnded, nextUp } from './lib/episodes';
 
 // IndexedDB has far more room than localStorage, which matters for big TV Time imports.
@@ -25,6 +25,14 @@ interface State extends AppData {
   removeMovie: (id: number) => void;
   /** Update a rating ("show:<id>" / "movie:<id>"). Pass null to clear stars or reaction. */
   setRating: (key: string, patch: { stars?: number | null; reaction?: Rating['reaction'] | null }) => void;
+  /** Custom lists. Returns the new list's id. */
+  createList: (name: string) => string;
+  renameList: (id: string, name: string) => void;
+  deleteList: (id: string) => void;
+  /** Add or remove an item ("show:<id>" / "movie:<id>") from a list. */
+  setInList: (listId: string, item: string, inList: boolean) => void;
+  /** Replace everything (used by Undo after a backup import). */
+  replaceAll: (data: AppData) => void;
   merge: (data: AppData) => void;
   clearAll: () => void;
 }
@@ -53,7 +61,32 @@ export function mergeData(cur: AppData, inc: AppData): AppData {
   for (const [k, r] of Object.entries(inc.ratings ?? {})) {
     if (!ratings[k] || r.at > ratings[k].at) ratings[k] = r;
   }
-  return { shows, movies, watched, ratings };
+  // Lists: same list on both sides -> keep the newer name and combine the items.
+  const lists = { ...(cur.lists ?? {}) };
+  for (const l of Object.values(inc.lists ?? {})) {
+    const c = lists[l.id];
+    lists[l.id] = !c
+      ? l
+      : {
+          ...(l.updatedAt > c.updatedAt ? l : c),
+          items: [...new Set([...c.items, ...l.items])],
+          updatedAt: Math.max(c.updatedAt, l.updatedAt),
+        };
+  }
+  return { shows, movies, watched, ratings, lists };
+}
+
+/** Remove one item from every list (when a show or movie is removed). */
+function withoutItem(lists: Record<string, CustomList>, item: string) {
+  let changed = false;
+  const out: Record<string, CustomList> = {};
+  for (const l of Object.values(lists)) {
+    if (l.items.includes(item)) {
+      changed = true;
+      out[l.id] = { ...l, items: l.items.filter((x) => x !== item), updatedAt: Date.now() };
+    } else out[l.id] = l;
+  }
+  return changed ? out : lists;
 }
 
 export const ratingKey = (kind: 'show' | 'movie', id: number) => `${kind}:${id}`;
@@ -66,6 +99,7 @@ export const useStore = create<State>()(
       movies: {},
       watched: {},
       ratings: {},
+      lists: {},
       hydrated: false,
 
       saveShows: (list) =>
@@ -90,7 +124,7 @@ export const useStore = create<State>()(
           delete watched[id];
           delete ratings[ratingKey('show', id)];
           for (const k of Object.keys(ratings)) if (k.startsWith(`season:${id}:`)) delete ratings[k];
-          return { shows, watched, ratings };
+          return { shows, watched, ratings, lists: withoutItem(s.lists, ratingKey('show', id)) };
         }),
 
       setWatched: (showId, eps, isWatched) =>
@@ -143,7 +177,7 @@ export const useStore = create<State>()(
           const ratings = { ...s.ratings };
           delete movies[id];
           delete ratings[ratingKey('movie', id)];
-          return { movies, ratings };
+          return { movies, ratings, lists: withoutItem(s.lists, ratingKey('movie', id)) };
         }),
 
       setRating: (key, patch) =>
@@ -157,32 +191,71 @@ export const useStore = create<State>()(
           return { ratings };
         }),
 
+      createList: (name) => {
+        const id = `l${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+        const now = Date.now();
+        set((s) => ({ lists: { ...s.lists, [id]: { id, name: name.trim(), items: [], createdAt: now, updatedAt: now } } }));
+        return id;
+      },
+
+      renameList: (id, name) =>
+        set((s) => (s.lists[id] ? { lists: { ...s.lists, [id]: { ...s.lists[id], name: name.trim(), updatedAt: Date.now() } } } : {})),
+
+      deleteList: (id) =>
+        set((s) => {
+          const lists = { ...s.lists };
+          delete lists[id];
+          return { lists };
+        }),
+
+      setInList: (listId, item, inList) =>
+        set((s) => {
+          const l = s.lists[listId];
+          if (!l || l.items.includes(item) === inList) return {};
+          const items = inList ? [...l.items, item] : l.items.filter((x) => x !== item);
+          return { lists: { ...s.lists, [listId]: { ...l, items, updatedAt: Date.now() } } };
+        }),
+
+      replaceAll: (data) =>
+        set({ shows: data.shows, movies: data.movies, watched: data.watched, ratings: data.ratings, lists: data.lists }),
+
       merge: (data) => set((s) => mergeData(s, data)),
 
-      clearAll: () => set({ shows: {}, movies: {}, watched: {}, ratings: {} }),
+      clearAll: () => set({ shows: {}, movies: {}, watched: {}, ratings: {}, lists: {} }),
     }),
     {
       name: 'watchlog',
       version: 1,
       storage: createJSONStorage(() => idbStorage),
-      partialize: (s) => ({ shows: s.shows, movies: s.movies, watched: s.watched, ratings: s.ratings }),
+      partialize: (s) => ({ shows: s.shows, movies: s.movies, watched: s.watched, ratings: s.ratings, lists: s.lists }),
       onRehydrateStorage: () => () => useStore.setState({ hydrated: true }),
     },
   ),
 );
 
 export function exportBackup(): string {
-  const { shows, movies, watched, ratings } = useStore.getState();
+  const { shows, movies, watched, ratings, lists } = useStore.getState();
   return JSON.stringify({
     app: 'watchlog',
     version: 1,
     exportedAt: new Date().toISOString(),
-    data: { shows, movies, watched, ratings },
+    data: { shows, movies, watched, ratings, lists },
   });
 }
 
 export function parseBackup(text: string): AppData {
-  const j = JSON.parse(text);
+  let j;
+  try {
+    j = JSON.parse(text);
+  } catch {
+    throw new Error("This doesn't look like a Watchlog backup file.");
+  }
   if (j?.app !== 'watchlog' || !j.data) throw new Error("This doesn't look like a Watchlog backup file.");
-  return { shows: j.data.shows ?? {}, movies: j.data.movies ?? {}, watched: j.data.watched ?? {}, ratings: j.data.ratings ?? {} };
+  return {
+    shows: j.data.shows ?? {},
+    movies: j.data.movies ?? {},
+    watched: j.data.watched ?? {},
+    ratings: j.data.ratings ?? {},
+    lists: j.data.lists ?? {},
+  };
 }

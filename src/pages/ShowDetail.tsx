@@ -3,6 +3,8 @@ import { ratingKey, seasonRatingKey, useStore } from '../store';
 import { RatingBadge, RatingPanel } from '../components/rating';
 import { WhereToWatch } from '../components/WhereToWatch';
 import { PirateButton } from '../components/PirateButton';
+import { ListPicker } from '../components/Lists';
+import { CastRow } from '../components/CastRow';
 import { pirateQuery } from '../lib/pirate';
 import type { Ep, SeasonSummary, ShowStatus, TrackedShow } from '../types';
 import { airedInSeason, bingeSeason, earlierUnwatched, epKey, fmtEp, isAired, nextUp, progress } from '../lib/episodes';
@@ -12,7 +14,7 @@ import { back } from '../lib/router';
 import { toast } from '../lib/toast';
 import { errMsg, fmtDate, haptic, plural, todayStr } from '../lib/util';
 import { CheckCircle, Icon, Poster, ProgressBar, Spinner } from '../components/ui';
-import { SHOW_STATUS_LABELS } from './Library';
+import { barTone, SHOW_STATUS_LABELS } from './Library';
 import { markNext } from './UpNext';
 
 const EMPTY: Record<string, number> = {};
@@ -139,7 +141,7 @@ export function ShowPage({ id }: { id: number }) {
             ))}
           </div>
           <div className="progress-row">
-            <ProgressBar value={p.seen} max={p.aired} />
+            <ProgressBar value={p.seen} max={p.aired} tone={barTone(tracked.status)} />
             <span className="muted small">
               {p.seen}/{p.aired} watched
             </span>
@@ -160,6 +162,13 @@ export function ShowPage({ id }: { id: number }) {
 
       {tracked && <RatingPanel ratingKey={ratingKey('show', id)} />}
 
+      <ListPicker
+        item={ratingKey('show', id)}
+        ensureTracked={() => {
+          if (!useStore.getState().shows[id]) saveShows([{ ...show, status: 'plan', addedAt: Date.now() }]);
+        }}
+      />
+
       {details?.overview && (
         <p className={`overview${expanded ? '' : ' clamp'}`} onClick={() => setExpanded((x) => !x)}>
           {details.overview}
@@ -167,6 +176,8 @@ export function ShowPage({ id }: { id: number }) {
       )}
 
       <WhereToWatch kind="tv" id={id} title={show.name} pirate={pirateQuery(show.name)} />
+
+      <CastRow kind="tv" id={id} />
 
       <h2 className="section">Episodes</h2>
       {seasons.map((s) => (

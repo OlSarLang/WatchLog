@@ -1,11 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { exportBackup, parseBackup, useStore } from '../store';
+import { useStore } from '../store';
+import { canShareFiles, downloadBackup, importBackupFile, shareBackup } from '../lib/backup';
+import { lastBackupText } from '../components/Backup';
+import { ListManager } from '../components/Lists';
 import { toast } from '../lib/toast';
 import { go } from '../lib/router';
-import { downloadText, errMsg, fmtDuration, todayStr } from '../lib/util';
+import { fmtDuration } from '../lib/util';
 import { getRegion, getRegions, regionName, setRegion } from '../lib/watch';
 import { DEFAULT_PIRATE_URL, getPirateTemplate, setPirateTemplate } from '../lib/pirate';
-import { KeyForm, PageHeader } from '../components/ui';
+import { Icon, KeyForm, PageHeader, ThemeSwitcher } from '../components/ui';
 
 const DEFAULT_EPISODE_MIN = 40;
 const DEFAULT_MOVIE_MIN = 110;
@@ -84,7 +87,9 @@ export function ProfilePage() {
   const movies = useStore((s) => s.movies);
   const watched = useStore((s) => s.watched);
   const [changingKey, setChangingKey] = useState(false);
+  const [, setBackupTick] = useState(0);
   const fileRef = useRef<HTMLInputElement>(null);
+  const canShare = useMemo(canShareFiles, []);
 
   const stats = useMemo(() => {
     let episodes = 0;
@@ -105,21 +110,18 @@ export function ProfilePage() {
   }, [shows, movies, watched]);
 
   const importBackup = async (file?: File) => {
-    if (!file) return;
-    try {
-      const data = parseBackup(await file.text());
-      useStore.getState().merge(data);
-      toast(`Backup imported: ${Object.keys(data.shows).length} shows, ${Object.keys(data.movies).length} movies`);
-    } catch (e) {
-      toast(`Import failed: ${errMsg(e)}`, undefined, 6000);
-    } finally {
-      if (fileRef.current) fileRef.current.value = '';
-    }
+    if (file) await importBackupFile(file);
+    if (fileRef.current) fileRef.current.value = '';
   };
 
   return (
     <>
-      <PageHeader title="Profile" />
+      <PageHeader title="Profile">
+        {/* On PC the theme button sits in the bottom-left corner instead */}
+        <span className="theme-header">
+          <ThemeSwitcher />
+        </span>
+      </PageHeader>
 
       <div className="stat-grid">
         <div className="stat">
@@ -151,24 +153,42 @@ export function ProfilePage() {
           </button>
         </div>
         <p className="muted small">
-          Your data is stored only on this device. Export a backup now and then, and use it to copy your data between your
-          phone and computer. Importing a backup merges it with what's already here.
+          Your data is stored only in this browser. Back it up now and then, and use the backup to copy your data between
+          your phone and computer. Importing a backup <b>merges</b> it with what's already here.
         </p>
-        <div className="row">
+        <div className="backup-status">{lastBackupText()}</div>
+        <div className="row wrap">
+          {canShare && (
+            <button
+              className="btn grow"
+              onClick={async () => {
+                await shareBackup();
+                setBackupTick((x) => x + 1);
+              }}
+            >
+              <Icon name="share" size={18} /> Share backup
+            </button>
+          )}
           <button
             className="btn grow"
             onClick={() => {
-              downloadText(`watchlog-backup-${todayStr()}.json`, exportBackup());
-              toast('Backup downloaded');
+              downloadBackup();
+              setBackupTick((x) => x + 1);
             }}
           >
-            Export backup
+            Download backup
           </button>
           <button className="btn grow" onClick={() => fileRef.current?.click()}>
             Import backup
           </button>
           <input ref={fileRef} type="file" accept=".json,application/json" hidden onChange={(e) => importBackup(e.target.files?.[0])} />
         </div>
+        <p className="faint small drop-tip">Tip: on a computer you can also drag a backup file anywhere onto this window.</p>
+      </div>
+
+      <h2 className="section">My lists</h2>
+      <div className="panel">
+        <ListManager />
       </div>
 
       <h2 className="section">Settings</h2>

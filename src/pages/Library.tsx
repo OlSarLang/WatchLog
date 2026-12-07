@@ -3,6 +3,10 @@ import { ratingKey, useStore } from '../store';
 import { RatingBadge } from '../components/rating';
 import { QuickWatchButton } from '../components/QuickWatch';
 import { FilterButton, FilterPanel } from '../components/filters';
+import { ListChips } from '../components/Lists';
+import { LibraryToolbar } from '../components/LibraryToolbar';
+import { RandomPickButton, type PickItem } from '../components/RandomPick';
+import { compareBy, matchesSearch, SORT_IDS, useSessionText, useStoredChoice, type SortId } from '../lib/library';
 import { activeFilterCount, matchesFilters, NO_FILTERS, useFilters, useSessionFlag } from '../lib/filters';
 import type { MovieStatus, ShowStatus } from '../types';
 import { lastWatchedAt, progress } from '../lib/episodes';
@@ -66,7 +70,21 @@ function NoMatches({ onClear }: { onClear: () => void }) {
   );
 }
 
+/** Green bar for finished shows, red for dropped ones. */
+export const barTone = (status: ShowStatus) =>
+  status === 'finished' ? ('done' as const) : status === 'dropped' ? ('dropped' as const) : undefined;
+
 const shortDate = (s: string) => parseLocalDate(s).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+
+/** The list chip only shows titles that are in the chosen list. */
+function useListFilter(storageKey: string) {
+  const lists = useStore((s) => s.lists);
+  const [listId, setListId] = useSessionText(storageKey);
+  const list = listId ? lists[listId] : undefined;
+  const items = useMemo(() => (list ? new Set(list.items) : null), [list]);
+  // A deleted list falls back to "All".
+  return [list ? listId : '', setListId, items] as const;
+}
 
 export function ShowsPage() {
   const shows = useStore((s) => s.shows);
@@ -75,23 +93,30 @@ export function ShowsPage() {
   const [filter, setFilter] = useSessionState<ShowTab>('showsFilter', SHOW_TABS);
   const [filters, setFilters] = useFilters('showsFilters');
   const [filtersOpen, setFiltersOpen] = useSessionFlag('showsFiltersOpen');
+  const [query, setQuery] = useSessionText('showsSearch');
+  const [sort, setSort] = useStoredChoice<SortId>('watchlog.showsSort', SORT_IDS, 'recent');
+  const [listId, setListId, listItems] = useListFilter('showsList');
   const genres = useMemo(() => uniqueGenres(Object.values(shows)), [shows]);
 
   const all = useMemo(() => {
     const today = todayStr();
-    return Object.values(shows)
-      .map((s) => {
-        const p = progress(s, watched[s.id]);
-        const tab: ShowTab = s.status === 'watching' && p.aired > 0 && p.remaining === 0 ? 'caughtup' : s.status;
-        const nextDate = s.nextToAir?.airDate && s.nextToAir.airDate >= today ? s.nextToAir.airDate : undefined;
-        return { s, p, tab, nextDate, last: lastWatchedAt(watched[s.id]) || s.addedAt };
-      })
-      .sort((a, b) => b.last - a.last);
+    return Object.values(shows).map((s) => {
+      const p = progress(s, watched[s.id]);
+      const tab: ShowTab = s.status === 'watching' && p.aired > 0 && p.remaining === 0 ? 'caughtup' : s.status;
+      const nextDate = s.nextToAir?.airDate && s.nextToAir.airDate >= today ? s.nextToAir.airDate : undefined;
+      return { s, p, tab, nextDate, last: lastWatchedAt(watched[s.id]) || s.addedAt };
+    });
   }, [shows, watched]);
 
   const filtered = useMemo(
-    () => all.filter((x) => matchesFilters(filters, ratings[ratingKey('show', x.s.id)], x.s.genres)),
-    [all, filters, ratings],
+    () =>
+      all.filter(
+        (x) =>
+          (!listItems || listItems.has(ratingKey('show', x.s.id))) &&
+          matchesSearch(x.s.name, query) &&
+          matchesFilters(filters, ratings[ratingKey('show', x.s.id)], x.s.genres),
+      ),
+    [all, filters, ratings, query, listItems],
   );
 
   const counts = useMemo(() => {
@@ -102,12 +127,26 @@ export function ShowsPage() {
 
   const list = useMemo(() => {
     const l = filtered.filter((x) => x.tab === filter);
-    // Caught up: shows with the soonest new episode first, then the rest.
-    if (filter === 'caughtup') l.sort((a, b) => (a.nextDate ?? '9999').localeCompare(b.nextDate ?? '9999') || b.last - a.last);
-    return l;
-  }, [filtered, filter]);
+    if (filter === 'caughtup' && sort === 'recent') {
+      // Caught up: shows with the soonest new episode first, then the rest.
+      return l.sort((a, b) => (a.nextDate ?? '9999').localeCompare(b.nextDate ?? '9999') || b.last - a.last);
+    }
+    const cmp = compareBy(sort);
+    const key = (x: (typeof l)[number]) => ({
+      title: x.s.name,
+      recent: x.last,
+      stars: ratings[ratingKey('show', x.s.id)]?.stars,
+      release: x.s.year,
+    });
+    return l.map((x) => ({ x, k: key(x) })).sort((a, b) => cmp(a.k, b.k)).map((y) => y.x);
+  }, [filtered, filter, sort, ratings]);
 
-  const filtering = activeFilterCount(filters) > 0;
+  const narrowed = activeFilterCount(filters) > 0 || !!query.trim() || !!listId;
+  const clearAll = () => {
+    setFilters(NO_FILTERS);
+    setQuery('');
+    setListId('');
+  };
 
   return (
     <>
@@ -120,12 +159,14 @@ export function ShowsPage() {
         onChange={setFilter}
         tabs={SHOW_TABS.map((id) => ({ id, label: SHOW_TAB_LABELS[id], count: counts[id] ?? 0 }))}
       />
+      <LibraryToolbar query={query} onQuery={setQuery} sort={sort} onSort={setSort} placeholder="Search your shows" />
+      <ListChips kind="show" value={listId} onChange={setListId} />
       {filtersOpen && (
         <FilterPanel filters={filters} onChange={setFilters} genres={genres} shown={filtered.length} total={all.length} />
       )}
       {list.length === 0 ? (
-        filtering ? (
-          <NoMatches onClear={() => setFilters(NO_FILTERS)} />
+        narrowed ? (
+          <NoMatches onClear={clearAll} />
         ) : (
           <Empty title={`No ${SHOW_TAB_LABELS[filter].toLowerCase()} shows`}>
             <p>{EMPTY_TEXT[filter]}</p>
@@ -145,7 +186,7 @@ export function ShowsPage() {
                   </>
                 }
               />
-              <ProgressBar value={p.seen} max={p.aired} />
+              <ProgressBar value={p.seen} max={p.aired} tone={barTone(s.status)} />
               <div className="tile-title">{s.name}</div>
               <div className="muted small">
                 {tab === 'caughtup' ? (nextDate ? `New ep ${shortDate(nextDate)}` : 'No date yet') : `${p.seen}/${p.aired} episodes`}
@@ -164,25 +205,54 @@ export function MoviesPage() {
   const [tab, setTab] = useSessionState<MovieStatus>('moviesTab', MOVIE_TABS);
   const [filters, setFilters] = useFilters('moviesFilters');
   const [filtersOpen, setFiltersOpen] = useSessionFlag('moviesFiltersOpen');
+  const [query, setQuery] = useSessionText('moviesSearch');
+  const [sort, setSort] = useStoredChoice<SortId>('watchlog.moviesSort', SORT_IDS, 'recent');
+  const [listId, setListId, listItems] = useListFilter('moviesList');
   const genres = useMemo(() => uniqueGenres(Object.values(movies)), [movies]);
 
   const { watchlist, watched, total, shown } = useMemo(() => {
     const all = Object.values(movies);
-    const f = all.filter((m) => matchesFilters(filters, ratings[ratingKey('movie', m.id)], m.genres));
-    return {
-      watchlist: f.filter((m) => m.status === 'watchlist').sort((a, b) => b.addedAt - a.addedAt),
-      watched: f.filter((m) => m.status === 'watched').sort((a, b) => (b.watchedAt ?? 0) - (a.watchedAt ?? 0)),
-      total: all.length,
-      shown: f.length,
-    };
-  }, [movies, filters, ratings]);
+    const f = all.filter(
+      (m) =>
+        (!listItems || listItems.has(ratingKey('movie', m.id))) &&
+        matchesSearch(m.title, query) &&
+        matchesFilters(filters, ratings[ratingKey('movie', m.id)], m.genres),
+    );
+    const cmp = compareBy(sort);
+    const sorted = (status: MovieStatus) =>
+      f
+        .filter((m) => m.status === status)
+        .map((m) => ({
+          m,
+          k: {
+            title: m.title,
+            recent: (status === 'watched' ? m.watchedAt : m.addedAt) ?? 0,
+            stars: ratings[ratingKey('movie', m.id)]?.stars,
+            release: m.releaseDate ?? m.year,
+          },
+        }))
+        .sort((a, b) => cmp(a.k, b.k))
+        .map((x) => x.m);
+    return { watchlist: sorted('watchlist'), watched: sorted('watched'), total: all.length, shown: f.length };
+  }, [movies, filters, ratings, query, sort, listItems]);
   const list = tab === 'watchlist' ? watchlist : watched;
-  const filtering = activeFilterCount(filters) > 0;
+  const narrowed = activeFilterCount(filters) > 0 || !!query.trim() || !!listId;
+  const clearAll = () => {
+    setFilters(NO_FILTERS);
+    setQuery('');
+    setListId('');
+  };
+  // The dice picks from the watchlist, narrowed by the same filters, search and list.
+  const pickable: PickItem[] = useMemo(
+    () => watchlist.map((m) => ({ kind: 'movie', id: m.id, title: m.title, posterPath: m.posterPath, year: m.year, genres: m.genres })),
+    [watchlist],
+  );
 
   return (
     <>
       <PageHeader title="Movies">
         <McuButton kind="movie" />
+        <RandomPickButton items={pickable} what="watchlist" />
         <FilterButton filters={filters} open={filtersOpen} onToggle={() => setFiltersOpen(!filtersOpen)} />
       </PageHeader>
       <Tabs
@@ -193,10 +263,12 @@ export function MoviesPage() {
           { id: 'watched', label: 'Watched', count: watched.length },
         ]}
       />
+      <LibraryToolbar query={query} onQuery={setQuery} sort={sort} onSort={setSort} placeholder="Search your movies" />
+      <ListChips kind="movie" value={listId} onChange={setListId} />
       {filtersOpen && <FilterPanel filters={filters} onChange={setFilters} genres={genres} shown={shown} total={total} />}
       {list.length === 0 ? (
-        filtering ? (
-          <NoMatches onClear={() => setFilters(NO_FILTERS)} />
+        narrowed ? (
+          <NoMatches onClear={clearAll} />
         ) : (
           <Empty title={tab === 'watchlist' ? 'Your watchlist is empty' : 'No watched movies yet'}>
             <p>Use search to find movies.</p>

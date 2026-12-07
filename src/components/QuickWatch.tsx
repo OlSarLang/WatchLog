@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useStore } from '../store';
 import type { Ep } from '../types';
-import { airedEpisodes, epKey, progress } from '../lib/episodes';
+import { airedEpisodes, epKey, isEnded, progress } from '../lib/episodes';
 import { getMovie, getShow, toTrackedMovie, toTrackedShow } from '../lib/tmdb';
 import { toast } from '../lib/toast';
 import { errMsg, haptic, plural } from '../lib/util';
@@ -22,6 +22,12 @@ export function QuickWatchButton({ kind, id, title }: { kind: 'tv' | 'movie'; id
 
   const p = show ? progress(show, w) : null;
   const isWatched = kind === 'movie' ? movie?.status === 'watched' : !!show && (show.status === 'finished' || (!!p && p.aired > 0 && p.remaining === 0));
+  // Finished: an ended show you've seen all of. Gets a green check instead of the yellow "caught up" one.
+  // A watched movie is "finished" too, so it also gets the green check.
+  const isFinished =
+    kind === 'movie'
+      ? movie?.status === 'watched'
+      : !!show && (show.status === 'finished' || (isEnded(show) && !!p && p.aired > 0 && p.remaining === 0));
   // A tracked show with nothing aired yet has nothing to mark.
   if (show && p && p.aired === 0) return null;
 
@@ -76,10 +82,10 @@ export function QuickWatchButton({ kind, id, title }: { kind: 'tv' | 'movie'; id
 
   return (
     <button
-      className={`quick-watch${isWatched ? ' on' : ''}`}
+      className={`quick-watch${isWatched ? ' on' : ''}${isFinished ? ' done' : ''}`}
       disabled={busy}
       aria-pressed={isWatched}
-      aria-label={isWatched ? `${title}: watched` : `Mark ${title} as watched`}
+      aria-label={isFinished ? `${title}: finished` : isWatched ? `${title}: watched` : `Mark ${title} as watched`}
       onClick={async (e) => {
         // The button sits inside the poster link: don't open the page.
         e.preventDefault();

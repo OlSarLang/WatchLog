@@ -5,10 +5,11 @@ import { bingeSeason, fmtEp, lastWatchedAt, nextUp, progress } from '../lib/epis
 import { useSeason } from '../lib/seasonCache';
 import { go } from '../lib/router';
 import { toast } from '../lib/toast';
-import { haptic, plural } from '../lib/util';
+import { haptic, plural, todayStr } from '../lib/util';
 import { Empty, Icon, PageHeader, Poster } from '../components/ui';
 import { PirateButton } from '../components/PirateButton';
 import { pirateQuery } from '../lib/pirate';
+import { BackupBanner } from '../components/Backup';
 
 interface Item {
   show: TrackedShow;
@@ -31,6 +32,8 @@ export function markNext(show: TrackedShow, next: Ep) {
 function UpNextCard({ show, next, remaining, binge }: Item) {
   const { episodes } = useSeason(show.id, next.season);
   const ep = episodes?.find((e) => e.episode_number === next.episode);
+  const last = show.lastAired;
+  const isNew = !!last && last.airDate === todayStr() && last.season === next.season && last.episode === next.episode;
   return (
     <div className={`card${binge ? ' binge' : ''}`} role="link" onClick={() => go(`/show/${show.id}`)}>
       <Poster path={show.posterPath} title={show.name} size="w185" />
@@ -42,7 +45,10 @@ function UpNextCard({ show, next, remaining, binge }: Item) {
             {plural(binge.episodeCount, 'episode')} out
           </div>
         )}
-        <div className="ep-code">{fmtEp(next.season, next.episode)}</div>
+        <div className="ep-code">
+          {fmtEp(next.season, next.episode)}
+          {isNew && <span className="new-tag">New today</span>}
+        </div>
         <div className="ep-name">{ep?.name || ' '}</div>
         {!binge && remaining > 1 && <div className="muted small">{remaining - 1} more after this</div>}
       </div>
@@ -103,6 +109,7 @@ export function UpNextPage() {
   return (
     <>
       <PageHeader title="Up Next" />
+      <BackupBanner />
       {total === 0 ? (
         <Empty title={Object.keys(shows).length ? "You're all caught up" : 'Nothing here yet'}>
           <p>{Object.keys(shows).length ? 'New episodes of your shows will show up here.' : 'Search for a show to start tracking it.'}</p>

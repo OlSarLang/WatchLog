@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import { ratingKey, useStore } from '../store';
 import { RatingBadge, RatingPanel } from '../components/rating';
 import { WhereToWatch } from '../components/WhereToWatch';
+import { ListPicker } from '../components/Lists';
+import { CastRow } from '../components/CastRow';
 import { pirateQuery } from '../lib/pirate';
 import type { MovieStatus } from '../types';
 import { getMovie, img, toTrackedMovie, type TmdbMovie } from '../lib/tmdb';
@@ -107,9 +109,18 @@ export function MoviePage({ id }: { id: number }) {
         )}
       </div>
 
+      <ListPicker
+        item={ratingKey('movie', id)}
+        ensureTracked={() => {
+          if (!useStore.getState().movies[id] && details) saveMovie(toTrackedMovie(details, 'watchlist'));
+        }}
+      />
+
       {details?.overview && <p className="overview">{details.overview}</p>}
 
       <WhereToWatch kind="movie" id={id} title={title} pirate={pirateQuery(title, { year: releaseDate?.slice(0, 4) })} />
+
+      <CastRow kind="movie" id={id} />
 
       {tracked && (
         <button

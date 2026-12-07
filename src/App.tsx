@@ -14,6 +14,8 @@ import { MoviePage } from './pages/MovieDetail';
 import { ProfilePage } from './pages/Profile';
 import { ImportPage } from './pages/Import';
 import { McuPage } from './pages/Mcu';
+import { PersonPage } from './pages/Person';
+import { DropImport } from './components/Backup';
 
 const TAB_ROUTES: RouteName[] = ['upnext', 'upcoming', 'shows', 'movies', 'mcu', 'profile'];
 
@@ -126,6 +128,9 @@ export default function App() {
     case 'movie':
       page = <MoviePage key={route.id} id={route.id!} />;
       break;
+    case 'person':
+      page = <PersonPage key={route.id} id={route.id!} />;
+      break;
     default:
       page = <UpNextPage />;
   }
@@ -137,6 +142,7 @@ export default function App() {
       </main>
       <BottomNav active={activeTab} />
       <Toaster />
+      <DropImport />
     </>
   );
 }

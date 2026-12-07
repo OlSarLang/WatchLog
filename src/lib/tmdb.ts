@@ -184,3 +184,120 @@ export function toTrackedMovie(d: TmdbMovie, status: MovieStatus): TrackedMovie 
     watchedAt: status === 'watched' ? Date.now() : undefined,
   };
 }
+
+// ---------- cast & people ----------
+
+export interface CastMember {
+  id: number;
+  name: string;
+  profilePath: string | null;
+  role: string;
+}
+
+interface RawCast {
+  id: number;
+  name: string;
+  profile_path: string | null;
+  character?: string;
+  roles?: { character: string; episode_count: number }[];
+  total_episode_count?: number;
+}
+
+/** Main cast of a show (across all seasons) or a movie, in billing order. */
+export async function getCast(kind: 'tv' | 'movie', id: number): Promise<CastMember[]> {
+  const r = await tmdb<{ cast: RawCast[] }>(kind === 'tv' ? `/tv/${id}/aggregate_credits` : `/movie/${id}/credits`);
+  return r.cast.slice(0, 20).map((c) => ({
+    id: c.id,
+    name: c.name,
+    profilePath: c.profile_path,
+    role: (kind === 'tv' ? c.roles?.[0]?.character : c.character) || '',
+  }));
+}
+
+export interface PersonCredit {
+  kind: 'tv' | 'movie';
+  id: number;
+  title: string;
+  poster: string | null;
+  date?: string;
+  role: string;
+  votes: number;
+}
+
+export interface Person {
+  id: number;
+  name: string;
+  profilePath: string | null;
+  biography: string;
+  birthday?: string | null;
+  deathday?: string | null;
+  knownFor?: string;
+  credits: PersonCredit[];
+}
+
+interface RawCredit {
+  id: number;
+  media_type: 'tv' | 'movie';
+  title?: string;
+  name?: string;
+  poster_path: string | null;
+  release_date?: string;
+  first_air_date?: string;
+  character?: string;
+  job?: string;
+  vote_count?: number;
+  genre_ids?: number[];
+}
+
+// Talk shows, news and reality TV are mostly guest appearances as "Self", which just clutter the list.
+const SKIP_TV_GENRES = new Set([10767, 10763, 10764]);
+const isSelf = (role?: string) => !!role && /^(self|himself|herself|themselves)\b/i.test(role.trim());
+
+export async function getPerson(id: number): Promise<Person> {
+  const p = await tmdb<{
+    id: number;
+    name: string;
+    profile_path: string | null;
+    biography: string;
+    birthday?: string | null;
+    deathday?: string | null;
+    known_for_department?: string;
+    combined_credits: { cast: RawCredit[]; crew: RawCredit[] };
+  }>(`/person/${id}`, { append_to_response: 'combined_credits' });
+
+  const byKey = new Map<string, PersonCredit>();
+  const add = (c: RawCredit, role: string) => {
+    if (c.media_type !== 'tv' && c.media_type !== 'movie') return;
+    if (c.media_type === 'tv' && c.genre_ids?.some((g) => SKIP_TV_GENRES.has(g))) return;
+    if (isSelf(role)) return;
+    const key = `${c.media_type}:${c.id}`;
+    const prev = byKey.get(key);
+    if (prev) {
+      if (role && !prev.role.split(', ').includes(role)) prev.role = prev.role ? `${prev.role}, ${role}` : role;
+      return;
+    }
+    byKey.set(key, {
+      kind: c.media_type,
+      id: c.id,
+      title: (c.title ?? c.name ?? '').trim(),
+      poster: c.poster_path,
+      date: (c.release_date || c.first_air_date) || undefined,
+      role,
+      votes: c.vote_count ?? 0,
+    });
+  };
+  for (const c of p.combined_credits.cast) add(c, c.character ?? '');
+  // Directors, writers etc.: include their crew work too.
+  for (const c of p.combined_credits.crew) if (c.job === 'Director' || c.job === 'Creator' || c.job === 'Screenplay' || c.job === 'Writer') add(c, c.job);
+
+  return {
+    id: p.id,
+    name: p.name,
+    profilePath: p.profile_path,
+    biography: p.biography,
+    birthday: p.birthday,
+    deathday: p.deathday,
+    knownFor: p.known_for_department,
+    credits: [...byKey.values()].filter((c) => c.title),
+  };
+}

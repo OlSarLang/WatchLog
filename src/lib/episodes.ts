@@ -87,3 +87,11 @@ export function earlierUnwatched(show: TrackedShow, watched: Record<string, numb
   }
   return out;
 }
+
+/** Did a new episode of this show air today that you haven't watched yet? (For the dot on Up Next.) */
+export function newToday(show: TrackedShow, watched: Record<string, number> = {}, today: string) {
+  if (show.status !== 'watching') return false;
+  return [show.lastAired, show.nextToAir].some(
+    (e) => !!e && e.airDate === today && e.season > 0 && !watched[epKey(e.season, e.episode)],
+  );
+}

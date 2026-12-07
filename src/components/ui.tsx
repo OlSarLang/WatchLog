@@ -1,8 +1,11 @@
-import { useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { img, setApiKey, tmdb, TmdbError } from '../lib/tmdb';
 import { dismissToast, useToasts } from '../lib/toast';
 import { back, go } from '../lib/router';
-import { errMsg } from '../lib/util';
+import { errMsg, todayStr } from '../lib/util';
+import { useStore } from '../store';
+import { newToday } from '../lib/episodes';
+import { useThemePref, type ThemePref } from '../lib/theme';
 
 const ICONS: Record<string, ReactNode> = {
   check: <path d="M5 12.5l4.5 4.5L19 7.5" />,
@@ -48,6 +51,37 @@ const ICONS: Record<string, ReactNode> = {
   trash: <path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13" />,
   bookmark: <path d="M6 3h12v18l-6-4-6 4z" />,
   filter: <path d="M3 5h18l-7 8.5V19l-4 2v-7.5z" />,
+  dice: (
+    <>
+      <rect x="3.5" y="3.5" width="17" height="17" rx="4" />
+      <circle cx="8.5" cy="8.5" r="1.2" fill="currentColor" />
+      <circle cx="15.5" cy="8.5" r="1.2" fill="currentColor" />
+      <circle cx="12" cy="12" r="1.2" fill="currentColor" />
+      <circle cx="8.5" cy="15.5" r="1.2" fill="currentColor" />
+      <circle cx="15.5" cy="15.5" r="1.2" fill="currentColor" />
+    </>
+  ),
+  sun: (
+    <>
+      <circle cx="12" cy="12" r="4" />
+      <path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4" />
+    </>
+  ),
+  moon: <path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z" />,
+  monitor: (
+    <>
+      <rect x="3" y="4" width="18" height="12" rx="2" />
+      <path d="M8 20h8M12 16v4" />
+    </>
+  ),
+  list: <path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01" />,
+  close: <path d="M6 6l12 12M18 6L6 18" />,
+  share: (
+    <>
+      <path d="M12 3v12M7.5 7.5L12 3l4.5 4.5" />
+      <path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7" />
+    </>
+  ),
   shield: (
     <>
       <path d="M12 2.5l8 3v6c0 5-3.4 8.6-8 10-4.6-1.4-8-5-8-10v-6z" />
@@ -125,9 +159,10 @@ export function PageHeader({
   );
 }
 
-export function ProgressBar({ value, max }: { value: number; max: number }) {
+/** Progress bar. `tone`: "done" = green (finished show), "dropped" = red. */
+export function ProgressBar({ value, max, tone }: { value: number; max: number; tone?: 'done' | 'dropped' }) {
   return (
-    <div className="progress">
+    <div className={`progress${tone ? ` ${tone}` : ''}`}>
       <div style={{ width: `${max ? Math.min(100, (value / max) * 100) : 0}%` }} />
     </div>
   );
@@ -238,18 +273,89 @@ const TABS = [
   { route: 'profile', href: '#/profile', label: 'Profile', icon: 'user' },
 ] as const;
 
+/** Number of shows you're watching with a new, unwatched episode out today. */
+function useNewTodayCount() {
+  const shows = useStore((s) => s.shows);
+  const watched = useStore((s) => s.watched);
+  const today = todayStr();
+  return useMemo(() => Object.values(shows).filter((s) => newToday(s, watched[s.id], today)).length, [shows, watched, today]);
+}
+
 export function BottomNav({ active }: { active: string }) {
+  const newCount = useNewTodayCount();
   return (
     <nav className="bottom-nav">
       <div className="inner">
         {TABS.map((t) => (
           <a key={t.route} href={t.href} className={active === t.route ? 'active' : ''}>
-            <Icon name={t.icon} size={24} />
+            <span className="nav-icon">
+              <Icon name={t.icon} size={24} />
+              {t.route === 'upnext' && newCount > 0 && (
+                <span className="nav-dot" aria-label={`${newCount} new today`}>
+                  {newCount}
+                </span>
+              )}
+            </span>
             <span>{t.label}</span>
           </a>
         ))}
       </div>
+      <div className="nav-theme">
+        <ThemeSwitcher up />
+      </div>
     </nav>
+  );
+}
+
+const THEME_OPTIONS: { id: ThemePref; label: string; icon: 'monitor' | 'sun' | 'moon' }[] = [
+  { id: 'system', label: 'Match device', icon: 'monitor' },
+  { id: 'light', label: 'Light', icon: 'sun' },
+  { id: 'dark', label: 'Dark', icon: 'moon' },
+];
+
+/** Round button with a small Light / Dark / Match device menu. `up` opens the menu upwards. */
+export function ThemeSwitcher({ up = false }: { up?: boolean }) {
+  const [pref, setPref] = useThemePref();
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: PointerEvent) => !ref.current?.contains(e.target as Node) && setOpen(false);
+    const esc = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
+    document.addEventListener('pointerdown', close);
+    document.addEventListener('keydown', esc);
+    return () => {
+      document.removeEventListener('pointerdown', close);
+      document.removeEventListener('keydown', esc);
+    };
+  }, [open]);
+  const current = THEME_OPTIONS.find((o) => o.id === pref)!;
+  return (
+    <div className={`theme-switcher${up ? ' up' : ''}`} ref={ref}>
+      <button className="icon-btn" onClick={() => setOpen((x) => !x)} aria-label="Theme" aria-expanded={open} title="Theme">
+        <Icon name={current.icon} size={20} />
+      </button>
+      {open && (
+        <div className="menu" role="menu">
+          {THEME_OPTIONS.map((o) => (
+            <button
+              key={o.id}
+              role="menuitemradio"
+              aria-checked={pref === o.id}
+              className={pref === o.id ? 'active' : ''}
+              onClick={() => {
+                setPref(o.id);
+                setOpen(false);
+              }}
+            >
+              <Icon name={o.icon} size={18} />
+              <span className="grow">{o.label}</span>
+              {pref === o.id && <Icon name="check" size={16} />}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
   );
 }
 
