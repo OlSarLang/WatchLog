@@ -16,7 +16,7 @@ export function lastBackupAt() {
   return readNum(LAST_KEY);
 }
 
-function markBackedUp() {
+export function markBackedUp() {
   localStorage.setItem(LAST_KEY, String(Date.now()));
   localStorage.removeItem(SNOOZE_KEY);
 }

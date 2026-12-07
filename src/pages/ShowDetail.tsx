@@ -5,14 +5,15 @@ import { WhereToWatch } from '../components/WhereToWatch';
 import { PirateButton } from '../components/PirateButton';
 import { ListPicker } from '../components/Lists';
 import { CastRow } from '../components/CastRow';
+import { DateEdit } from '../components/DateEdit';
 import { pirateQuery } from '../lib/pirate';
 import type { Ep, SeasonSummary, ShowStatus, TrackedShow } from '../types';
-import { airedInSeason, bingeSeason, earlierUnwatched, epKey, fmtEp, isAired, nextUp, progress } from '../lib/episodes';
+import { airedInSeason, bingeSeason, earlierUnwatched, epKey, fmtEp, isAired, minutesFor, nextUp, progress } from '../lib/episodes';
 import { getShow, img, toTrackedShow, type TmdbEpisode, type TmdbShow } from '../lib/tmdb';
 import { useSeason } from '../lib/seasonCache';
 import { back } from '../lib/router';
 import { toast } from '../lib/toast';
-import { errMsg, fmtDate, haptic, plural, todayStr } from '../lib/util';
+import { errMsg, fmtDate, fmtDuration, haptic, plural, todayStr } from '../lib/util';
 import { CheckCircle, Icon, Poster, ProgressBar, Spinner } from '../components/ui';
 import { barTone, SHOW_STATUS_LABELS } from './Library';
 import { markNext } from './UpNext';
@@ -144,6 +145,7 @@ export function ShowPage({ id }: { id: number }) {
             <ProgressBar value={p.seen} max={p.aired} tone={barTone(tracked.status)} />
             <span className="muted small">
               {p.seen}/{p.aired} watched
+              {p.remaining > 0 && <> · about {fmtDuration(minutesFor(show, p.remaining))} left</>}
             </span>
           </div>
           {next && <NextUpBox show={show} next={next} binge={!!bingeSeason(show, w)} />}
@@ -351,7 +353,8 @@ function EpisodeRow({
   onToggle: (ep: Ep, isWatched: boolean) => void;
 }) {
   const ref = { season: ep.season_number, episode: ep.episode_number };
-  const isWatched = !!w[epKey(ref.season, ref.episode)];
+  const watchedAt = w[epKey(ref.season, ref.episode)];
+  const isWatched = !!watchedAt;
   const aired = isAired(show, ref.season, ref.episode) || (!!ep.air_date && ep.air_date <= todayStr());
   return (
     <div className={`episode${aired ? '' : ' unaired'}`}>
@@ -362,6 +365,9 @@ function EpisodeRow({
           {fmtDate(ep.air_date)}
           {ep.runtime ? ` · ${ep.runtime} min` : ''}
         </div>
+        {isWatched && (
+          <DateEdit at={watchedAt} onChange={(t) => useStore.getState().setEpisodeWatchedAt(show.id, ref, t)} className="small" />
+        )}
       </div>
       {aired && ref.season > 0 && <PirateButton query={pirateQuery(show.name, { ep: ref })} small />}
       <CheckCircle

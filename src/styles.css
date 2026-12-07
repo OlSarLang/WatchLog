@@ -1909,3 +1909,161 @@ input[type='text']:focus {
 .progress.dropped > div {
   background: var(--danger);
 }
+
+/* ---------- swipe right to mark watched (Up Next) ---------- */
+.swipe {
+  position: relative;
+  border-radius: var(--radius);
+  overflow: hidden;
+  touch-action: pan-y;
+}
+.swipe.active {
+  user-select: none;
+  -webkit-user-select: none;
+}
+.swipe-bg {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-left: 22px;
+  background: var(--bg3);
+  color: var(--muted);
+  font-weight: 800;
+  visibility: hidden;
+  transition: background 0.15s, color 0.15s;
+}
+.swipe.active .swipe-bg {
+  visibility: visible;
+}
+.swipe-bg.ready {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+.swipe-fg {
+  position: relative;
+  will-change: transform;
+}
+
+/* ---------- editable watch date ---------- */
+.date-edit {
+  position: relative;
+  display: inline-block;
+}
+.date-edit button {
+  color: inherit;
+  font-weight: inherit;
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+}
+.date-edit.small button {
+  font-size: 12px;
+  color: var(--accent-fg);
+  font-weight: 600;
+  margin-top: 2px;
+}
+.date-edit input {
+  /* invisible, but present so the native picker opens right here */
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+  border: 0;
+  padding: 0;
+}
+
+/* ---------- movie series (collections) ---------- */
+.collection-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 12px;
+  font-size: 14px;
+}
+.collection-progress b {
+  color: var(--accent-fg);
+}
+.collection-row {
+  display: flex;
+  gap: 10px;
+  overflow-x: auto;
+  margin: 0 -16px;
+  padding: 0 16px 6px;
+  scrollbar-width: none;
+}
+.collection-row::-webkit-scrollbar {
+  display: none;
+}
+.collection-row .tile {
+  flex: none;
+  width: 104px;
+}
+.collection-row .tile.current .poster {
+  box-shadow: 0 0 0 2.5px var(--accent);
+}
+.release-line {
+  margin-top: 4px;
+  color: var(--accent-fg);
+  font-weight: 600;
+}
+
+/* ---------- auto-backup folder ---------- */
+.sync-status {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 15px;
+}
+.sync-dot {
+  width: 10px;
+  height: 10px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--faint);
+}
+.sync-dot.on {
+  background: var(--green);
+}
+.sync-dot.needs-permission {
+  background: var(--accent);
+}
+.sync-dot.error {
+  background: var(--danger);
+}
+.sync-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: calc(env(safe-area-inset-top) + 10px) 0 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--prompt-bg);
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+  font-size: 14px;
+}
+
+/* Profile: current TMDB key */
+.api-key {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: -4px;
+}
+.api-key code {
+  display: block;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--bg3);
+  font-family: ui-monospace, 'Cascadia Code', Consolas, monospace;
+  font-size: 13px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+.api-key code.shown {
+  color: var(--text);
+}

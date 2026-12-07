@@ -1,14 +1,16 @@
 import { useStore } from '../store';
 import type { TrackedMovie, TrackedShow } from '../types';
 import { getApiKey, getMovie, getShow, toTrackedMovie, toTrackedShow } from './tmdb';
-import { DAY } from './util';
+import { DAY, todayStr } from './util';
+import { getRegion } from './region';
 
 let running = false;
 
 /**
  * Keep library info fresh in the background:
  *  - shows: re-fetch when their data is old (new episodes, air dates), or when genres are missing
- *  - movies: fetch once if genres are missing (older data didn't store them)
+ *  - movies: fetch once if genres are missing (older data didn't store them), and keep release
+ *    dates fresh for watchlist movies that aren't out on streaming/digital yet
  * Results are saved in batches so a big library doesn't rewrite storage hundreds of times.
  */
 export async function refreshLibrary() {
@@ -23,12 +25,24 @@ export async function refreshLibrary() {
       const maxAge = s.tmdbStatus === 'Ended' || s.tmdbStatus === 'Canceled' ? 7 * DAY : DAY / 2;
       return now - (s.fetchedAt || 0) > maxAge;
     });
-    const moviesMissingGenres = Object.values(movies).filter((m) => !m.genres);
+    const region = getRegion();
+    const today = todayStr();
+    const moviesToRefresh = Object.values(movies).filter((m) => {
+      if (!m.genres) return true;
+      if (m.status !== 'watchlist') return false;
+      const r = m.releases;
+      if (!r || r.region !== region) return true;
+      // Out digitally already: dates won't change any more.
+      if (r.digital && r.digital <= today) return false;
+      // Older films often have no digital date on TMDB at all; don't keep asking.
+      if (m.releaseDate && m.releaseDate < todayStr(new Date(now - 365 * DAY))) return false;
+      return now - r.fetchedAt > 3 * DAY;
+    });
 
     await inBatches(staleShows, async (s) => toTrackedShow(await getShow(s.id), s.status), (list: TrackedShow[]) =>
       useStore.getState().saveShows(list),
     );
-    await inBatches(moviesMissingGenres, async (m) => toTrackedMovie(await getMovie(m.id), m.status), (list: TrackedMovie[]) =>
+    await inBatches(moviesToRefresh, async (m) => toTrackedMovie(await getMovie(m.id), m.status), (list: TrackedMovie[]) =>
       useStore.getState().saveMovies(list),
     );
   } finally {

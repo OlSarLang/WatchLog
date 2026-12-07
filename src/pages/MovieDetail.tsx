@@ -4,12 +4,15 @@ import { RatingBadge, RatingPanel } from '../components/rating';
 import { WhereToWatch } from '../components/WhereToWatch';
 import { ListPicker } from '../components/Lists';
 import { CastRow } from '../components/CastRow';
+import { DateEdit } from '../components/DateEdit';
+import { CollectionRow } from '../components/CollectionRow';
+import { movieReleaseEvents } from '../lib/releases';
 import { pirateQuery } from '../lib/pirate';
 import type { MovieStatus } from '../types';
-import { getMovie, img, toTrackedMovie, type TmdbMovie } from '../lib/tmdb';
+import { getMovie, img, pickReleases, toTrackedMovie, type TmdbMovie } from '../lib/tmdb';
 import { back } from '../lib/router';
 import { toast } from '../lib/toast';
-import { errMsg, fmtDate, fmtTimestamp, haptic, todayStr } from '../lib/util';
+import { DAY, errMsg, fmtDate, haptic, todayStr } from '../lib/util';
 import { Icon, Poster, Spinner } from '../components/ui';
 
 export function MoviePage({ id }: { id: number }) {
@@ -62,6 +65,16 @@ export function MoviePage({ id }: { id: number }) {
   };
 
   const releaseDate = details?.release_date ?? tracked?.releaseDate;
+  // Cinema / digital dates for your country, shown while they're upcoming or recent.
+  const recent = todayStr(new Date(Date.now() - 60 * DAY));
+  const releaseLine = movieReleaseEvents({
+    releaseDate,
+    releases: (details && pickReleases(details)) || tracked?.releases,
+  } as Parameters<typeof movieReleaseEvents>[0])
+    .filter((r) => r.kind !== 'release' || r.date > todayStr())
+    .filter((r) => r.date >= recent)
+    .map((r) => `${r.label} ${fmtDate(r.date)}`)
+    .join(' · ');
   const meta = [
     releaseDate && (releaseDate > todayStr() ? `Releases ${fmtDate(releaseDate)}` : releaseDate.slice(0, 4)),
     (details?.runtime || tracked?.runtime) && `${details?.runtime || tracked?.runtime} min`,
@@ -79,6 +92,7 @@ export function MoviePage({ id }: { id: number }) {
           <div className="grow">
             <h1>{title}</h1>
             <div className="muted small">{meta.join(' · ')}</div>
+            {releaseLine && <div className="release-line small">{releaseLine}</div>}
             {details?.genres?.length ? <div className="muted small">{details.genres.map((g) => g.name).join(', ')}</div> : null}
           </div>
         </div>
@@ -88,7 +102,8 @@ export function MoviePage({ id }: { id: number }) {
         {tracked?.status === 'watched' ? (
           <>
             <div className="watched-banner">
-              <Icon name="check" size={20} /> Watched{tracked.watchedAt ? ` on ${fmtTimestamp(tracked.watchedAt)}` : ''}
+              <Icon name="check" size={20} />
+              <DateEdit at={tracked.watchedAt} onChange={(t) => useStore.getState().setMovieWatchedAt(id, t)} />
             </div>
             <RatingPanel ratingKey={ratingKey('movie', id)} />
             <button className="btn block" onClick={() => setStatus('watchlist')}>
@@ -119,6 +134,8 @@ export function MoviePage({ id }: { id: number }) {
       {details?.overview && <p className="overview">{details.overview}</p>}
 
       <WhereToWatch kind="movie" id={id} title={title} pirate={pirateQuery(title, { year: releaseDate?.slice(0, 4) })} />
+
+      {details?.belongs_to_collection && <CollectionRow collectionId={details.belongs_to_collection.id} currentId={id} />}
 
       <CastRow kind="movie" id={id} />
 

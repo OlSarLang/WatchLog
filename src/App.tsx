@@ -16,6 +16,8 @@ import { ImportPage } from './pages/Import';
 import { McuPage } from './pages/Mcu';
 import { PersonPage } from './pages/Person';
 import { DropImport } from './components/Backup';
+import { FolderSyncBar } from './components/FolderSync';
+import { initFolderSync } from './lib/folderSync';
 
 const TAB_ROUTES: RouteName[] = ['upnext', 'upcoming', 'shows', 'movies', 'mcu', 'profile'];
 
@@ -83,6 +85,11 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    // Load from / start saving to the auto-backup folder, if one is set up.
+    if (hydrated) initFolderSync().catch(() => {});
+  }, [hydrated]);
+
+  useEffect(() => {
     if (!hydrated || !hasKey) return;
     refreshLibrary();
     const onVisible = () => document.visibilityState === 'visible' && refreshLibrary();
@@ -120,7 +127,7 @@ export default function App() {
       page = <SearchPage />;
       break;
     case 'import':
-      page = <ImportPage key={route.param} source={route.param === 'trakt' ? 'trakt' : 'tvtime'} />;
+      page = <ImportPage key={route.param} source={route.param === 'trakt' || route.param === 'letterboxd' ? route.param : 'tvtime'} />;
       break;
     case 'show':
       page = <ShowPage key={route.id} id={route.id!} />;
@@ -138,6 +145,7 @@ export default function App() {
   return (
     <>
       <main>
+        <FolderSyncBar />
         <ErrorBoundary resetKey={route.hash}>{page}</ErrorBoundary>
       </main>
       <BottomNav active={activeTab} />

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { parseTvTime, readFiles, runImport, type ImportOutcome, type ParseResult } from '../lib/tvtime';
 import { parseTrakt } from '../lib/trakt';
+import { parseLetterboxd } from '../lib/letterboxd';
 import { back, go } from '../lib/router';
 import { errMsg, plural } from '../lib/util';
 import { Icon, ProgressBar, Spinner } from '../components/ui';
@@ -35,6 +36,26 @@ const SOURCES = {
             trakt.tv
           </a>{' '}
           (look for the data export option).
+        </p>
+      </>
+    ),
+  },
+  letterboxd: {
+    name: 'Letterboxd',
+    accept: '.zip,.csv',
+    parse: parseLetterboxd,
+    help: (
+      <>
+        <p>
+          Choose your Letterboxd data export: the <b>.zip</b> file, or the <b>.csv</b> files inside it (you can pick several
+          at once). Your watched films, watch dates, star ratings and watchlist are imported.
+        </p>
+        <p className="muted small">
+          Download it on{' '}
+          <a className="link" href="https://letterboxd.com/settings/data/" target="_blank" rel="noreferrer">
+            letterboxd.com → Settings → Data
+          </a>{' '}
+          (Export your data).
         </p>
       </>
     ),

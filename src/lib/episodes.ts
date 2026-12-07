@@ -95,3 +95,9 @@ export function newToday(show: TrackedShow, watched: Record<string, number> = {}
     (e) => !!e && e.airDate === today && e.season > 0 && !watched[epKey(e.season, e.episode)],
   );
 }
+
+/** Typical episode length when TMDB doesn't say. */
+export const DEFAULT_EPISODE_MIN = 40;
+
+/** Rough watch time for `episodes` episodes of this show, in minutes. */
+export const minutesFor = (show: TrackedShow, episodes: number) => episodes * (show.runtime || DEFAULT_EPISODE_MIN);

@@ -46,6 +46,16 @@ export interface TrackedMovie {
   status: MovieStatus;
   addedAt: number;
   watchedAt?: number;
+  /** Release dates in your country (cinema / digital), fetched with the movie. */
+  releases?: MovieReleases;
+}
+
+export interface MovieReleases {
+  region: string; // your country when these were fetched (refetched if you change it)
+  country?: string; // where the dates are from: your country, or the US when yours has none
+  cinema?: string; // YYYY-MM-DD
+  digital?: string; // streaming / rent / buy
+  fetchedAt: number;
 }
 
 /** showId -> "season:episode" -> timestamp watched */

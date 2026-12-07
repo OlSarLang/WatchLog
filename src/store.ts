@@ -18,10 +18,13 @@ interface State extends AppData {
   setShowStatus: (id: number, status: ShowStatus) => void;
   removeShow: (id: number) => void;
   setWatched: (showId: number, eps: Ep[], watched: boolean) => void;
+  /** Change when an already-watched episode was watched. */
+  setEpisodeWatchedAt: (showId: number, ep: Ep, at: number) => void;
   /** Insert or refresh a movie. Existing movies keep their status and dates. */
   saveMovie: (movie: TrackedMovie) => void;
   saveMovies: (movies: TrackedMovie[]) => void;
   setMovieStatus: (id: number, status: MovieStatus) => void;
+  setMovieWatchedAt: (id: number, at: number) => void;
   removeMovie: (id: number) => void;
   /** Update a rating ("show:<id>" / "movie:<id>"). Pass null to clear stars or reaction. */
   setRating: (key: string, patch: { stars?: number | null; reaction?: Rating['reaction'] | null }) => void;
@@ -150,6 +153,13 @@ export const useStore = create<State>()(
           return { watched: { ...s.watched, [showId]: cur }, shows };
         }),
 
+      setEpisodeWatchedAt: (showId, ep, at) =>
+        set((s) => {
+          const k = epKey(ep.season, ep.episode);
+          if (!s.watched[showId]?.[k]) return {};
+          return { watched: { ...s.watched, [showId]: { ...s.watched[showId], [k]: at } } };
+        }),
+
       saveMovie: (movie) => get().saveMovies([movie]),
 
       saveMovies: (list) =>
@@ -170,6 +180,9 @@ export const useStore = create<State>()(
             movies: { ...s.movies, [id]: { ...m, status, watchedAt: status === 'watched' ? Date.now() : undefined } },
           };
         }),
+
+      setMovieWatchedAt: (id, at) =>
+        set((s) => (s.movies[id]?.status === 'watched' ? { movies: { ...s.movies, [id]: { ...s.movies[id], watchedAt: at } } } : {})),
 
       removeMovie: (id) =>
         set((s) => {

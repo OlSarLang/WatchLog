@@ -1,4 +1,5 @@
-import type { EpisodeRef, MovieStatus, ShowStatus, TrackedMovie, TrackedShow } from '../types';
+import type { EpisodeRef, MovieReleases, MovieStatus, ShowStatus, TrackedMovie, TrackedShow } from '../types';
+import { getRegion } from './region';
 
 const BASE = 'https://api.themoviedb.org/3';
 const KEY_STORAGE = 'watchlog.tmdbKey';
@@ -111,6 +112,8 @@ export interface TmdbMovie {
   release_date?: string;
   runtime?: number | null;
   genres?: { id: number; name: string }[];
+  belongs_to_collection?: { id: number; name: string; poster_path: string | null } | null;
+  release_dates?: { results: { iso_3166_1: string; release_dates: { type: number; release_date: string }[] }[] };
 }
 
 export interface TmdbSearchItem {
@@ -130,7 +133,36 @@ interface Paged<T> {
 
 export const getShow = (id: number) => tmdb<TmdbShow>(`/tv/${id}`);
 export const getSeason = (id: number, season: number) => tmdb<{ episodes: TmdbEpisode[] }>(`/tv/${id}/season/${season}`);
-export const getMovie = (id: number) => tmdb<TmdbMovie>(`/movie/${id}`);
+// Release dates come along so Upcoming can show cinema and digital dates for your country.
+export const getMovie = (id: number) => tmdb<TmdbMovie>(`/movie/${id}`, { append_to_response: 'release_dates' });
+
+export interface TmdbCollection {
+  id: number;
+  name: string;
+  parts: { id: number; title: string; poster_path: string | null; release_date?: string }[];
+}
+export const getCollection = (id: number) => tmdb<TmdbCollection>(`/collection/${id}`);
+
+/**
+ * Cinema and digital release dates for a country. TMDB release types: 2 = limited cinema,
+ * 3 = cinema, 4 = digital (streaming/rent/buy). Falls back to the US when the country has no dates.
+ */
+export function pickReleases(d: TmdbMovie, region = getRegion()): MovieReleases | undefined {
+  const all = d.release_dates?.results;
+  if (!all) return undefined;
+  const forRegion = (code: string) => {
+    const list = all.find((r) => r.iso_3166_1 === code)?.release_dates ?? [];
+    const first = (types: number[]) =>
+      list
+        .filter((x) => types.includes(x.type) && x.release_date)
+        .map((x) => x.release_date.slice(0, 10))
+        .sort()[0];
+    const cinema = first([3]) ?? first([2]);
+    const digital = first([4]);
+    return cinema || digital ? { region, country: code, cinema, digital, fetchedAt: Date.now() } : undefined;
+  };
+  return forRegion(region) ?? (region !== 'US' ? forRegion('US') : undefined) ?? { region, fetchedAt: Date.now() };
+}
 
 export async function searchMulti(query: string) {
   const r = await tmdb<Paged<TmdbSearchItem>>('/search/multi', { query, include_adult: 'false' });
@@ -182,6 +214,7 @@ export function toTrackedMovie(d: TmdbMovie, status: MovieStatus): TrackedMovie 
     status,
     addedAt: Date.now(),
     watchedAt: status === 'watched' ? Date.now() : undefined,
+    releases: pickReleases(d),
   };
 }
 

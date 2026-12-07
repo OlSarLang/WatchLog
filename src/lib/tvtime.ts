@@ -8,7 +8,7 @@
  */
 import Papa from 'papaparse';
 import { strFromU8, unzipSync } from 'fflate';
-import { useStore } from '../store';
+import { ratingKey, useStore } from '../store';
 import type { AppData, ShowStatus } from '../types';
 import { epKey, isEnded, nextUp } from './episodes';
 import {
@@ -41,6 +41,9 @@ export interface ImportMovie {
   year?: number;
   watched: boolean;
   watchedAt?: number;
+  /** Star rating from the source (Letterboxd), 0.5–5. */
+  rating?: number;
+  ratedAt?: number;
 }
 
 export interface FileReport {
@@ -353,6 +356,7 @@ export async function runImport(
           watchedAt: m.watched ? m.watchedAt : undefined,
           addedAt: m.watchedAt ?? Date.now(),
         };
+        if (m.rating) data.ratings[ratingKey('movie', d.id)] = { stars: m.rating, at: m.ratedAt ?? Date.now() };
       } catch {
         unmatched.push(`Movie: ${m.name}`);
       } finally {

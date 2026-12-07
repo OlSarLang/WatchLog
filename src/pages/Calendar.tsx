@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useStore } from '../store';
 import type { TrackedShow } from '../types';
 import { epKey, fmtEp } from '../lib/episodes';
+import { movieReleaseEvents } from '../lib/releases';
 import { loadSeason } from '../lib/seasonCache';
 import type { TmdbEpisode } from '../lib/tmdb';
 import { img } from '../lib/tmdb';
@@ -142,16 +143,18 @@ export function CalendarView() {
     }
     const { start, end } = monthRange(year, month);
     for (const m of Object.values(movies)) {
-      if (!m.releaseDate || m.releaseDate < start || m.releaseDate > end) continue;
-      add({
-        key: `m${m.id}`,
-        date: m.releaseDate,
-        title: m.title,
-        sub: 'Movie release',
-        poster: m.posterPath,
-        href: `/movie/${m.id}`,
-        movieWatched: m.status === 'watched',
-      });
+      for (const r of movieReleaseEvents(m)) {
+        if (r.date < start || r.date > end) continue;
+        add({
+          key: `m${m.id}${r.kind}`,
+          date: r.date,
+          title: m.title,
+          sub: r.label,
+          poster: m.posterPath,
+          href: `/movie/${m.id}`,
+          movieWatched: m.status === 'watched',
+        });
+      }
     }
     for (const list of map.values()) list.sort((a, b) => a.title.localeCompare(b.title) || a.sub.localeCompare(b.sub));
     return map;

@@ -3,12 +3,43 @@ import { useStore } from '../store';
 import { canShareFiles, downloadBackup, importBackupFile, shareBackup } from '../lib/backup';
 import { lastBackupText } from '../components/Backup';
 import { ListManager } from '../components/Lists';
+import { FolderSyncSetting } from '../components/FolderSync';
 import { toast } from '../lib/toast';
 import { go } from '../lib/router';
 import { fmtDuration } from '../lib/util';
 import { getRegion, getRegions, regionName, setRegion } from '../lib/watch';
 import { DEFAULT_PIRATE_URL, getPirateTemplate, setPirateTemplate } from '../lib/pirate';
 import { Icon, KeyForm, PageHeader, ThemeSwitcher } from '../components/ui';
+import { getApiKey } from '../lib/tmdb';
+
+/** Current TMDB key: hidden by default, with Show and Copy. */
+function ApiKeyView() {
+  const key = getApiKey();
+  const [shown, setShown] = useState(false);
+  if (!key) return null;
+  const masked = key.length > 8 ? `${'•'.repeat(Math.min(24, key.length - 4))}${key.slice(-4)}` : '•'.repeat(key.length);
+  return (
+    <div className="api-key">
+      <code className={shown ? 'shown' : ''}>{shown ? key : masked}</code>
+      <div className="row">
+        <button className="btn small" onClick={() => setShown((x) => !x)}>
+          {shown ? 'Hide' : 'Show'}
+        </button>
+        <button
+          className="btn small"
+          onClick={() =>
+            navigator.clipboard.writeText(key).then(
+              () => toast('API key copied'),
+              () => toast("Couldn't copy. Use Show and copy it by hand."),
+            )
+          }
+        >
+          Copy
+        </button>
+      </div>
+    </div>
+  );
+}
 
 const DEFAULT_EPISODE_MIN = 40;
 const DEFAULT_MOVIE_MIN = 110;
@@ -152,6 +183,9 @@ export function ProfilePage() {
             Import from Trakt
           </button>
         </div>
+        <button className="btn block" onClick={() => go('/import/letterboxd')}>
+          Import movies from Letterboxd
+        </button>
         <p className="muted small">
           Your data is stored only in this browser. Back it up now and then, and use the backup to copy your data between
           your phone and computer. Importing a backup <b>merges</b> it with what's already here.
@@ -186,6 +220,11 @@ export function ProfilePage() {
         <p className="faint small drop-tip">Tip: on a computer you can also drag a backup file anywhere onto this window.</p>
       </div>
 
+      <h2 className="section">Auto-backup folder</h2>
+      <div className="panel">
+        <FolderSyncSetting />
+      </div>
+
       <h2 className="section">My lists</h2>
       <div className="panel">
         <ListManager />
@@ -201,6 +240,7 @@ export function ProfilePage() {
             {changingKey ? 'Cancel' : 'Change'}
           </button>
         </div>
+        {!changingKey && <ApiKeyView />}
         {changingKey && (
           <KeyForm
             onSaved={() => {

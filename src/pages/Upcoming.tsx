@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useStore } from '../store';
 import { fmtEp } from '../lib/episodes';
+import { movieReleaseEvents } from '../lib/releases';
 import { fmtDate, relativeDay, todayStr } from '../lib/util';
 import { go } from '../lib/router';
 import { Empty, PageHeader, Poster, Tabs } from '../components/ui';
@@ -35,8 +36,11 @@ export function UpcomingPage() {
       });
     }
     for (const m of Object.values(movies)) {
-      if (m.status !== 'watchlist' || !m.releaseDate || m.releaseDate < today) continue;
-      items.push({ key: `m${m.id}`, date: m.releaseDate, href: `/movie/${m.id}`, title: m.title, sub: 'Movie release', poster: m.posterPath });
+      if (m.status !== 'watchlist') continue;
+      for (const r of movieReleaseEvents(m)) {
+        if (r.date < today) continue;
+        items.push({ key: `m${m.id}${r.kind}`, date: r.date, href: `/movie/${m.id}`, title: m.title, sub: r.label, poster: m.posterPath });
+      }
     }
     items.sort((a, b) => a.date.localeCompare(b.date) || a.title.localeCompare(b.title));
     const map = new Map<string, Item[]>();

@@ -1,15 +1,16 @@
 import { useMemo } from 'react';
 import { useStore } from '../store';
 import type { Ep, SeasonSummary, TrackedShow } from '../types';
-import { bingeSeason, fmtEp, lastWatchedAt, nextUp, progress } from '../lib/episodes';
+import { bingeSeason, fmtEp, lastWatchedAt, minutesFor, nextUp, progress } from '../lib/episodes';
 import { useSeason } from '../lib/seasonCache';
 import { go } from '../lib/router';
 import { toast } from '../lib/toast';
-import { haptic, plural, todayStr } from '../lib/util';
+import { fmtDuration, haptic, plural, todayStr } from '../lib/util';
 import { Empty, Icon, PageHeader, Poster } from '../components/ui';
 import { PirateButton } from '../components/PirateButton';
 import { pirateQuery } from '../lib/pirate';
 import { BackupBanner } from '../components/Backup';
+import { SwipeToCheck } from '../components/SwipeToCheck';
 
 interface Item {
   show: TrackedShow;
@@ -35,36 +36,40 @@ function UpNextCard({ show, next, remaining, binge }: Item) {
   const last = show.lastAired;
   const isNew = !!last && last.airDate === todayStr() && last.season === next.season && last.episode === next.episode;
   return (
-    <div className={`card${binge ? ' binge' : ''}`} role="link" onClick={() => go(`/show/${show.id}`)}>
-      <Poster path={show.posterPath} title={show.name} size="w185" />
-      <div className="card-body">
-        <div className="card-title">{show.name}</div>
-        {binge && (
-          <div className="binge-tag">
-            {binge.name && !/^Season \d+$/.test(binge.name) ? binge.name : `Season ${binge.season}`} · all{' '}
-            {plural(binge.episodeCount, 'episode')} out
+    <SwipeToCheck onSwipe={() => markNext(show, next)}>
+      <div className={`card${binge ? ' binge' : ''}`} role="link" onClick={() => go(`/show/${show.id}`)}>
+        <Poster path={show.posterPath} title={show.name} size="w185" />
+        <div className="card-body">
+          <div className="card-title">{show.name}</div>
+          {binge && (
+            <div className="binge-tag">
+              {binge.name && !/^Season \d+$/.test(binge.name) ? binge.name : `Season ${binge.season}`} · all{' '}
+              {plural(binge.episodeCount, 'episode')} out
+            </div>
+          )}
+          <div className="ep-code">
+            {fmtEp(next.season, next.episode)}
+            {isNew && <span className="new-tag">New today</span>}
           </div>
-        )}
-        <div className="ep-code">
-          {fmtEp(next.season, next.episode)}
-          {isNew && <span className="new-tag">New today</span>}
+          <div className="ep-name">{ep?.name || ' '}</div>
+          <div className="muted small">
+            {plural(remaining, 'episode')} left · about {fmtDuration(minutesFor(show, remaining))}
+          </div>
         </div>
-        <div className="ep-name">{ep?.name || ' '}</div>
-        {!binge && remaining > 1 && <div className="muted small">{remaining - 1} more after this</div>}
+        {/* Ready to binge: search for the whole season pack (S03), not just the first episode */}
+        <PirateButton query={binge ? pirateQuery(show.name, { season: binge.season }) : pirateQuery(show.name, { ep: next })} />
+        <button
+          className="check-btn"
+          aria-label="Mark watched"
+          onClick={(e) => {
+            e.stopPropagation();
+            markNext(show, next);
+          }}
+        >
+          <Icon name="check" size={26} />
+        </button>
       </div>
-      {/* Ready to binge: search for the whole season pack (S03), not just the first episode */}
-      <PirateButton query={binge ? pirateQuery(show.name, { season: binge.season }) : pirateQuery(show.name, { ep: next })} />
-      <button
-        className="check-btn"
-        aria-label="Mark watched"
-        onClick={(e) => {
-          e.stopPropagation();
-          markNext(show, next);
-        }}
-      >
-        <Icon name="check" size={26} />
-      </button>
-    </div>
+    </SwipeToCheck>
   );
 }
 
