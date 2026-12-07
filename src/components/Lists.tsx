@@ -77,6 +77,9 @@ export function ListPicker({ item, ensureTracked }: { item: string; ensureTracke
   );
 }
 
+/** Chip id for "in none of my lists". */
+export const UNLISTED = '__unlisted';
+
 /**
  * Chips above the Shows / Movies grid, one per list that has something of this kind in it.
  * Picking one narrows the grid to that list. Hidden when you have no lists.
@@ -91,6 +94,12 @@ export function ListChips({
   onChange: (id: string) => void;
 }) {
   const lists = useStore((s) => s.lists);
+  const library = useStore((s) => (kind === 'show' ? s.shows : s.movies));
+  // How many of your shows/movies aren't in any list.
+  const unlistedCount = useMemo(() => {
+    const listed = new Set(Object.values(lists).flatMap((l) => l.items));
+    return Object.keys(library).filter((id) => !listed.has(`${kind}:${id}`)).length;
+  }, [lists, library, kind]);
   const relevant = useMemo(
     () =>
       Object.values(lists)
@@ -104,6 +113,10 @@ export function ListChips({
     <div className="chips list-chips">
       <button className={`chip${!value ? ' active' : ''}`} onClick={() => onChange('')}>
         All
+      </button>
+      <button className={`chip${value === UNLISTED ? ' active' : ''}`} onClick={() => onChange(value === UNLISTED ? '' : UNLISTED)}>
+        Unlisted
+        <span className="count">{unlistedCount}</span>
       </button>
       {relevant.map((l) => (
         <button key={l.id} className={`chip${value === l.id ? ' active' : ''}`} onClick={() => onChange(value === l.id ? '' : l.id)}>

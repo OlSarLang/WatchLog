@@ -3,7 +3,7 @@ import { ratingKey, useStore } from '../store';
 import { RatingBadge } from '../components/rating';
 import { QuickWatchButton } from '../components/QuickWatch';
 import { FilterButton, FilterPanel } from '../components/filters';
-import { ListChips } from '../components/Lists';
+import { ListChips, UNLISTED } from '../components/Lists';
 import { LibraryToolbar } from '../components/LibraryToolbar';
 import { RandomPickButton, type PickItem } from '../components/RandomPick';
 import { useStableList } from '../lib/stableList';
@@ -78,13 +78,25 @@ export const barTone = (status: ShowStatus) =>
 const shortDate = (s: string) => parseLocalDate(s).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
 
 /** The list chip only shows titles that are in the chosen list. */
+/** The list chip filter: one list, "Unlisted" (in none of your lists), or everything. */
 function useListFilter(storageKey: string) {
   const lists = useStore((s) => s.lists);
   const [listId, setListId] = useSessionText(storageKey);
-  const list = listId ? lists[listId] : undefined;
-  const items = useMemo(() => (list ? new Set(list.items) : null), [list]);
-  // A deleted list falls back to "All".
-  return [list ? listId : '', setListId, items] as const;
+  const list = listId && listId !== UNLISTED ? lists[listId] : undefined;
+  const unlisted = listId === UNLISTED && Object.keys(lists).length > 0;
+  const inFilter = useMemo(() => {
+    if (list) {
+      const set = new Set(list.items);
+      return (key: string) => set.has(key);
+    }
+    if (unlisted) {
+      const anyList = new Set(Object.values(lists).flatMap((l) => l.items));
+      return (key: string) => !anyList.has(key);
+    }
+    return null;
+  }, [list, unlisted, lists]);
+  // A deleted list (or no lists left) falls back to "All".
+  return [list || unlisted ? listId : '', setListId, inFilter] as const;
 }
 
 export function ShowsPage() {
@@ -114,7 +126,7 @@ export function ShowsPage() {
     () =>
       all.filter(
         (x) =>
-          (!listItems || listItems.has(ratingKey('show', x.s.id))) &&
+          (!listItems || listItems(ratingKey('show', x.s.id))) &&
           // Search looks in your notes too ("recommended by Anna").
           matchesSearch(`${x.s.name} ${notes[ratingKey('show', x.s.id)]?.text ?? ''}`, query) &&
           matchesFilters(filters, ratings[ratingKey('show', x.s.id)], x.s.genres),
@@ -228,7 +240,7 @@ export function MoviesPage() {
     const all = Object.values(movies);
     const f = all.filter(
       (m) =>
-        (!listItems || listItems.has(ratingKey('movie', m.id))) &&
+        (!listItems || listItems(ratingKey('movie', m.id))) &&
         matchesSearch(`${m.title} ${notes[ratingKey('movie', m.id)]?.text ?? ''}`, query) &&
         matchesFilters(filters, ratings[ratingKey('movie', m.id)], m.genres),
     );
