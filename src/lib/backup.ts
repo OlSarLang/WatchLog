@@ -46,22 +46,33 @@ export function needsBackupReminder(hasData: boolean, now = Date.now()) {
 
 const fileName = () => `watchlog-backup-${todayStr()}.json`;
 
-export function downloadBackup() {
+function saveBackupFile() {
   downloadText(fileName(), exportBackup());
   markBackedUp();
+}
+
+export function downloadBackup() {
+  saveBackupFile();
   toast('Backup downloaded');
 }
 
 /**
  * For browsers that can't share files (Firefox, desktop/Android: it only accepts text/links, not
- * files, via navigator.share). The backup downloads, then a pre-filled email draft opens — the
- * one step a web page genuinely can't do itself is attach the file for you.
+ * files, via navigator.share). The backup downloads, then a mailto: link is opened, which only
+ * does anything if the browser has a mail app (or a web mail service) registered to handle it —
+ * otherwise it silently does nothing, which looks identical to plain "Download backup". The toast
+ * spells that out instead of claiming an email was opened when it may not have been.
  */
 export function emailBackup() {
   const name = fileName();
-  downloadBackup();
+  saveBackupFile();
   const body = `Your Watchlog backup (${name}) just downloaded to this device. Attach it from your Downloads folder before sending.`;
   window.location.href = `mailto:?subject=${encodeURIComponent('Watchlog backup')}&body=${encodeURIComponent(body)}`;
+  toast(
+    'Backup downloaded. Check for a new email draft. If none opened, your browser has no mail app set for that — in Firefox: Settings → General → Applications → search "mailto" → pick a program or web service (e.g. Gmail). Otherwise just attach the downloaded file in your webmail.',
+    undefined,
+    9000,
+  );
 }
 
 /** The phone's share sheet can send files (AirDrop, email, Drive...). Desktop browsers mostly can't. */
