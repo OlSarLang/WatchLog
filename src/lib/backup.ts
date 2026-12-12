@@ -52,6 +52,18 @@ export function downloadBackup() {
   toast('Backup downloaded');
 }
 
+/**
+ * For browsers that can't share files (Firefox, desktop/Android: it only accepts text/links, not
+ * files, via navigator.share). The backup downloads, then a pre-filled email draft opens — the
+ * one step a web page genuinely can't do itself is attach the file for you.
+ */
+export function emailBackup() {
+  const name = fileName();
+  downloadBackup();
+  const body = `Your Watchlog backup (${name}) just downloaded to this device. Attach it from your Downloads folder before sending.`;
+  window.location.href = `mailto:?subject=${encodeURIComponent('Watchlog backup')}&body=${encodeURIComponent(body)}`;
+}
+
 /** The phone's share sheet can send files (AirDrop, email, Drive...). Desktop browsers mostly can't. */
 export function canShareFiles() {
   try {

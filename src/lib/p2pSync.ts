@@ -18,11 +18,72 @@ import type { AppData } from '../types';
 import { getApiKey, setApiKey } from './tmdb';
 
 const PREFIX = 'watchlog-';
+const RESYNC_PREFIX = 'watchlog-r-';
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // no 0/O or 1/I
 const CODE_LEN = 6;
 const CHUNK = 16000; // below PeerJS's own chunk size, so each piece goes as one message
 const HOST_TIMEOUT = 10 * 60_000;
 const EXCHANGE_TIMEOUT = 90_000;
+const RESYNC_TIMEOUT = 2 * 60_000;
+
+// ---------- remembered devices (for one-tap resync, no QR) ----------
+
+const DEVICE_ID_KEY = 'watchlog.deviceId';
+const DEVICE_NAME_KEY = 'watchlog.deviceName';
+const PAIRED_KEY = 'watchlog.pairedDevices';
+
+export interface RememberedDevice {
+  id: string;
+  name: string;
+  lastSyncedAt: number;
+}
+
+/** A random id for this device, made once and kept forever (unlike the pairing code, which is one-use). */
+export function getDeviceId(): string {
+  let id = localStorage.getItem(DEVICE_ID_KEY);
+  if (!id) {
+    id = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => ALPHABET[b % ALPHABET.length]).join('');
+    localStorage.setItem(DEVICE_ID_KEY, id);
+  }
+  return id;
+}
+
+const guessDeviceName = () => (/iPhone|iPad|Android/.test(navigator.userAgent) ? 'My phone' : 'My computer');
+
+export function getDeviceName(): string {
+  return localStorage.getItem(DEVICE_NAME_KEY) || guessDeviceName();
+}
+export function setDeviceName(name: string) {
+  localStorage.setItem(DEVICE_NAME_KEY, name.trim() || guessDeviceName());
+}
+
+export function listDevices(): RememberedDevice[] {
+  try {
+    const raw = JSON.parse(localStorage.getItem(PAIRED_KEY) ?? '[]');
+    return Array.isArray(raw) ? [...raw].sort((a, b) => b.lastSyncedAt - a.lastSyncedAt) : [];
+  } catch {
+    return [];
+  }
+}
+
+function rememberDevice(id: string, name: string) {
+  if (id === getDeviceId()) return;
+  const list = listDevices().filter((d) => d.id !== id);
+  list.push({ id, name, lastSyncedAt: Date.now() });
+  localStorage.setItem(PAIRED_KEY, JSON.stringify(list));
+}
+
+export function forgetDevice(id: string) {
+  localStorage.setItem(PAIRED_KEY, JSON.stringify(listDevices().filter((d) => d.id !== id)));
+}
+
+export function renameDevice(id: string, name: string) {
+  const list = listDevices();
+  const d = list.find((x) => x.id === id);
+  if (!d || !name.trim()) return;
+  d.name = name.trim();
+  localStorage.setItem(PAIRED_KEY, JSON.stringify(list));
+}
 
 export type SyncPhase = 'starting' | 'waiting' | 'connecting' | 'syncing' | 'done' | 'error';
 
@@ -47,7 +108,7 @@ export interface SyncState {
 }
 
 type Msg =
-  | { t: 'hello'; app: 'watchlog'; v: 1; hasKey: boolean }
+  | { t: 'hello'; app: 'watchlog'; v: 1; hasKey: boolean; id: string; name: string }
   | { t: 'chunk'; i: number; n: number; z: boolean; b: ArrayBuffer }
   | { t: 'bye' };
 
@@ -172,6 +233,7 @@ function runExchange(conn: DataConnection, role: 'host' | 'guest', set: (s: Sync
       if (finished) return;
       finished = true;
       clearTimeout(timer);
+      if (theirHello) rememberDevice(theirHello.id, theirHello.name);
       set({ phase: 'done', summary });
       resolve();
     };
@@ -218,7 +280,8 @@ function runExchange(conn: DataConnection, role: 'host' | 'guest', set: (s: Sync
     conn.on('close', () => fail(new Error('The other device disconnected before the sync finished')));
     conn.on('error', fail);
 
-    const hello = () => conn.send({ t: 'hello', app: 'watchlog', v: 1, hasKey: !!getApiKey() } satisfies Msg);
+    const hello = () =>
+      conn.send({ t: 'hello', app: 'watchlog', v: 1, hasKey: !!getApiKey(), id: getDeviceId(), name: getDeviceName() } satisfies Msg);
     if (conn.open) hello();
     else conn.on('open', hello);
   });
@@ -407,6 +470,78 @@ export function joinSync(code: string, onState: (s: SyncState) => void): () => v
   return () => {
     cancelled = true;
     end();
+    peer?.destroy();
+  };
+}
+
+/**
+ * Reconnect directly to a remembered device: no QR code, no typing anything. Only works while
+ * both devices have Watchlog open around the same time (neither listens in the background), which
+ * matches how the one-off QR sync already behaves.
+ *
+ * Both sides run this exact function for each other, with no prior handshake about who does what,
+ * so roles are decided the same way on both ends purely by comparing the two fixed device ids —
+ * whichever is alphabetically first hosts. Each side also tries connecting to the other directly
+ * (in case it's already listening), so it doesn't matter which device the user taps "Resync" on
+ * first.
+ */
+export function quickResync(device: RememberedDevice, onState: (s: SyncState) => void): () => void {
+  const { set, end } = guarded(onState);
+  const myId = getDeviceId();
+  const role: 'host' | 'guest' = myId < device.id ? 'host' : 'guest';
+  let peer: PeerType | null = null;
+  let cancelled = false;
+  let settled = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+
+  (async () => {
+    set({ phase: 'starting' });
+    const Peer = await loadPeer();
+    if (cancelled) return;
+    const p = new Peer(RESYNC_PREFIX + myId, PEER_OPTS);
+    peer = p;
+
+    const run = (conn: DataConnection) => {
+      if (settled) {
+        conn.on('open', () => conn.close());
+        return;
+      }
+      settled = true;
+      clearTimeout(timer);
+      set({ phase: 'syncing' });
+      const watch = watchConnection(conn);
+      runExchange(conn, role, set)
+        .catch((e) => set({ phase: 'error', error: errorText(e), details: watch.details(), addressTip: isConnectFailure(e) }))
+        .finally(() => {
+          watch.stop();
+          setTimeout(() => p.destroy(), 1500);
+        });
+    };
+
+    p.on('connection', run);
+    p.on('open', () => {
+      set({ phase: 'waiting' });
+      timer = setTimeout(() => {
+        if (settled) return;
+        set({ phase: 'error', error: `${device.name} isn't open right now. Open Watchlog there too, then try again.` });
+        p.destroy();
+      }, RESYNC_TIMEOUT);
+      const conn = p.connect(RESYNC_PREFIX + device.id, { reliable: true });
+      conn.on('open', () => run(conn));
+      // Just means they're not listening yet; the incoming-connection path above may still land.
+      conn.on('error', () => {});
+    });
+    p.on('error', (e) => {
+      if (settled) return;
+      clearTimeout(timer);
+      set({ phase: 'error', error: errorText(e) });
+    });
+  })().catch((e) => set({ phase: 'error', error: errorText(e) }));
+
+  return () => {
+    cancelled = true;
+    end();
+    clearTimeout(timer);
     peer?.destroy();
   };
 }

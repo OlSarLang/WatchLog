@@ -1,12 +1,24 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useStore } from '../store';
-import { describeSummary, hostSync, joinSync, parseCode, syncLink, type SyncState } from '../lib/p2pSync';
+import {
+  describeSummary,
+  forgetDevice,
+  hostSync,
+  joinSync,
+  listDevices,
+  parseCode,
+  quickResync,
+  renameDevice,
+  syncLink,
+  type RememberedDevice,
+  type SyncState,
+} from '../lib/p2pSync';
 import { go } from '../lib/router';
 import { toast } from '../lib/toast';
-import { haptic } from '../lib/util';
+import { DAY, haptic } from '../lib/util';
 import { Icon, PageHeader, Spinner } from '../components/ui';
 
-type Mode = { kind: 'choose' } | { kind: 'host' } | { kind: 'scan' } | { kind: 'join'; code: string };
+type Mode = { kind: 'choose' } | { kind: 'host' } | { kind: 'scan' } | { kind: 'join'; code: string } | { kind: 'resync'; device: RememberedDevice };
 
 /**
  * Sync this device with another one: one shows a QR code, the other scans it (or types the code).
@@ -19,7 +31,7 @@ export function SyncPage({ code, onboarding, onKey }: { code?: string; onboardin
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
-    if (mode.kind !== 'host' && mode.kind !== 'join') return;
+    if (mode.kind !== 'host' && mode.kind !== 'join' && mode.kind !== 'resync') return;
     setState(null);
     const onState = (s: SyncState) => {
       setState(s);
@@ -29,7 +41,9 @@ export function SyncPage({ code, onboarding, onKey }: { code?: string; onboardin
         if (location.hash.startsWith('#/sync/')) history.replaceState(null, '', '#/sync');
       }
     };
-    return mode.kind === 'host' ? hostSync(onState) : joinSync(mode.code, onState);
+    if (mode.kind === 'host') return hostSync(onState);
+    if (mode.kind === 'join') return joinSync(mode.code, onState);
+    return quickResync(mode.device, onState);
   }, [mode, attempt]);
 
   const reset = () => {
@@ -121,10 +135,26 @@ export function SyncPage({ code, onboarding, onKey }: { code?: string; onboardin
       );
   } else if (mode.kind === 'join') {
     body = <Working text={state?.phase === 'syncing' ? 'Syncing…' : 'Connecting to the other device…'} onCancel={reset} />;
+  } else if (mode.kind === 'resync') {
+    body = (
+      <Working
+        text={
+          state?.phase === 'syncing' ? 'Syncing…' : `Waiting for ${mode.device.name}… open Watchlog there too`
+        }
+        onCancel={reset}
+      />
+    );
   } else if (mode.kind === 'scan') {
     body = <Scanner onCode={(c) => setMode({ kind: 'join', code: c })} onCancel={reset} />;
   } else {
-    body = <Choose onHost={() => setMode({ kind: 'host' })} onScan={() => setMode({ kind: 'scan' })} onCode={(c) => setMode({ kind: 'join', code: c })} />;
+    body = (
+      <Choose
+        onHost={() => setMode({ kind: 'host' })}
+        onScan={() => setMode({ kind: 'scan' })}
+        onCode={(c) => setMode({ kind: 'join', code: c })}
+        onResync={(device) => setMode({ kind: 'resync', device })}
+      />
+    );
   }
 
   return (
@@ -145,7 +175,17 @@ export function SyncPage({ code, onboarding, onKey }: { code?: string; onboardin
   );
 }
 
-function Choose({ onHost, onScan, onCode }: { onHost: () => void; onScan: () => void; onCode: (code: string) => void }) {
+function Choose({
+  onHost,
+  onScan,
+  onCode,
+  onResync,
+}: {
+  onHost: () => void;
+  onScan: () => void;
+  onCode: (code: string) => void;
+  onResync: (device: RememberedDevice) => void;
+}) {
   const [text, setText] = useState('');
   const code = parseCode(text);
   const submit = (e: FormEvent) => {
@@ -158,6 +198,7 @@ function Choose({ onHost, onScan, onCode }: { onHost: () => void; onScan: () => 
         Copy everything between this device and another one, like your phone and your computer: shows, movies, watched
         episodes, ratings, lists and notes.
       </p>
+      <DeviceList onResync={onResync} />
       <div className="sync-choices">
         <button className="panel sync-choice" onClick={onHost}>
           <Icon name="qr" size={30} />
@@ -190,6 +231,62 @@ function Choose({ onHost, onScan, onCode }: { onHost: () => void; onScan: () => 
         </div>
       </form>
     </>
+  );
+}
+
+const agoText = (t: number) => {
+  const days = Math.floor((Date.now() - t) / DAY);
+  return days <= 0 ? 'today' : days === 1 ? 'yesterday' : `${days} days ago`;
+};
+
+/** Devices paired before (via QR): resync them directly, no code needed, as long as both are open. */
+function DeviceList({ onResync }: { onResync: (device: RememberedDevice) => void }) {
+  const [devices, setDevices] = useState(listDevices);
+  const [editing, setEditing] = useState<string | null>(null);
+  if (!devices.length) return null;
+  return (
+    <div className="panel device-list">
+      <div className="muted small">Synced with before</div>
+      {devices.map((d) =>
+        editing === d.id ? (
+          <form
+            key={d.id}
+            className="row device-rename"
+            onSubmit={(e) => {
+              e.preventDefault();
+              const name = new FormData(e.currentTarget).get('name');
+              if (typeof name === 'string') renameDevice(d.id, name);
+              setDevices(listDevices());
+              setEditing(null);
+            }}
+          >
+            <input className="grow" name="name" defaultValue={d.name} autoFocus maxLength={30} />
+            <button className="btn small primary">Save</button>
+          </form>
+        ) : (
+          <div key={d.id} className="row device-row">
+            <button className="grow device-info" onClick={() => onResync(d)}>
+              <b>{d.name}</b>
+              <span className="muted small">Last synced {agoText(d.lastSyncedAt)}</span>
+            </button>
+            <button className="icon-btn" aria-label={`Rename ${d.name}`} onClick={() => setEditing(d.id)}>
+              <Icon name="edit" size={18} />
+            </button>
+            <button
+              className="icon-btn"
+              aria-label={`Forget ${d.name}`}
+              onClick={() => {
+                if (!confirm(`Forget ${d.name}? You can pair again with a QR code any time.`)) return;
+                forgetDevice(d.id);
+                setDevices(listDevices());
+              }}
+            >
+              <Icon name="trash" size={18} />
+            </button>
+          </div>
+        ),
+      )}
+    </div>
   );
 }
 

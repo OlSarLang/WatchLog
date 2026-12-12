@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useStore } from '../store';
-import { canShareFiles, downloadBackup, importBackupFile, shareBackup } from '../lib/backup';
+import { canShareFiles, downloadBackup, emailBackup, importBackupFile, shareBackup } from '../lib/backup';
 import { lastBackupText } from '../components/Backup';
 import { ListManager } from '../components/Lists';
 import { FolderSyncSetting } from '../components/FolderSync';
@@ -390,6 +390,17 @@ export function ProfilePage() {
                   >
                     Download backup
                   </button>
+                  {!canShare && (
+                    <button
+                      className="btn grow"
+                      onClick={() => {
+                        emailBackup();
+                        setBackupTick((x) => x + 1);
+                      }}
+                    >
+                      <Icon name="mail" size={18} /> Email backup
+                    </button>
+                  )}
                   <button className="btn grow" onClick={() => fileRef.current?.click()}>
                     Import backup
                   </button>

@@ -127,6 +127,18 @@ const ICONS: Record<string, ReactNode> = {
       <circle cx="6" cy="17" r="2.2" />
     </>
   ),
+  mail: (
+    <>
+      <rect x="3" y="5" width="18" height="14" rx="2" />
+      <path d="M3.5 6.5l8.5 6.5 8.5-6.5" />
+    </>
+  ),
+  edit: (
+    <>
+      <path d="M4 20l1-4.5L16 4.5l3.5 3.5L8.5 19 4 20z" />
+      <path d="M13.5 6.5l3.5 3.5" />
+    </>
+  ),
 };
 
 export type IconName = keyof typeof ICONS;

@@ -2720,6 +2720,26 @@ svg.spin {
   margin-top: 16px;
   text-align: left;
 }
+.device-list {
+  margin-bottom: 14px;
+}
+.device-row {
+  justify-content: space-between;
+}
+.device-info {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  text-align: left;
+  color: inherit;
+  font: inherit;
+  background: none;
+  padding: 0;
+}
+.device-rename {
+  align-items: center;
+}
 .sync-choices {
   display: grid;
   grid-template-columns: 1fr 1fr;
