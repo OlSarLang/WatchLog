@@ -13,6 +13,8 @@ import type { MovieStatus, ShowStatus } from '../types';
 import { lastWatchedAt, progress } from '../lib/episodes';
 import { parseLocalDate, todayStr } from '../lib/util';
 import { Empty, McuButton, PageHeader, Poster, ProgressBar, Tabs } from '../components/ui';
+import { ServiceBadge } from '../components/ServiceBadge';
+import { getMyServices, myProvider, useProviderMap } from '../lib/services';
 
 export const SHOW_STATUS_LABELS: Record<ShowStatus, string> = {
   watching: 'Watching',
@@ -111,6 +113,8 @@ export function ShowsPage() {
   const [sort, setSort] = useStoredChoice<SortId>('watchlog.showsSort', SORT_IDS, 'recent');
   const [listId, setListId, listItems] = useListFilter('showsList');
   const genres = useMemo(() => uniqueGenres(Object.values(shows)), [shows]);
+  const providerMap = useProviderMap();
+  const myServices = getMyServices();
 
   const all = useMemo(() => {
     const today = todayStr();
@@ -129,7 +133,7 @@ export function ShowsPage() {
           (!listItems || listItems(ratingKey('show', x.s.id))) &&
           // Search looks in your notes too ("recommended by Anna").
           matchesSearch(`${x.s.name} ${notes[ratingKey('show', x.s.id)]?.text ?? ''}`, query) &&
-          matchesFilters(filters, ratings[ratingKey('show', x.s.id)], x.s.genres),
+          matchesFilters(filters, ratings[ratingKey('show', x.s.id)], x.s.genres, x.s.providers?.ids),
       ),
     [all, filters, ratings, query, listItems, notes],
   );
@@ -207,6 +211,7 @@ export function ShowsPage() {
                 badge={
                   <>
                     <RatingBadge rating={ratings[ratingKey('show', s.id)]} />
+                    <ServiceBadge provider={myProvider(s.providers?.ids, myServices, providerMap)} />
                     <QuickWatchButton kind="tv" id={s.id} title={s.name} />
                   </>
                 }
@@ -235,6 +240,8 @@ export function MoviesPage() {
   const [sort, setSort] = useStoredChoice<SortId>('watchlog.moviesSort', SORT_IDS, 'recent');
   const [listId, setListId, listItems] = useListFilter('moviesList');
   const genres = useMemo(() => uniqueGenres(Object.values(movies)), [movies]);
+  const providerMap = useProviderMap();
+  const myServices = getMyServices();
 
   const { watchlist, watched, total, shown } = useMemo(() => {
     const all = Object.values(movies);
@@ -242,7 +249,7 @@ export function MoviesPage() {
       (m) =>
         (!listItems || listItems(ratingKey('movie', m.id))) &&
         matchesSearch(`${m.title} ${notes[ratingKey('movie', m.id)]?.text ?? ''}`, query) &&
-        matchesFilters(filters, ratings[ratingKey('movie', m.id)], m.genres),
+        matchesFilters(filters, ratings[ratingKey('movie', m.id)], m.genres, m.providers?.ids),
     );
     const cmp = compareBy(sort);
     const sorted = (status: MovieStatus) =>
@@ -317,6 +324,7 @@ export function MoviesPage() {
                 badge={
                   <>
                     <RatingBadge rating={ratings[ratingKey('movie', m.id)]} />
+                    <ServiceBadge provider={myProvider(m.providers?.ids, myServices, providerMap)} />
                     <QuickWatchButton kind="movie" id={m.id} title={m.title} />
                   </>
                 }

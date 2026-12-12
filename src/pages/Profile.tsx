@@ -4,6 +4,7 @@ import { canShareFiles, downloadBackup, importBackupFile, shareBackup } from '..
 import { lastBackupText } from '../components/Backup';
 import { ListManager } from '../components/Lists';
 import { FolderSyncSetting } from '../components/FolderSync';
+import { MyServicesPicker } from '../components/MyServices';
 import { toast } from '../lib/toast';
 import { go } from '../lib/router';
 import { fmtDuration } from '../lib/util';
@@ -312,6 +313,11 @@ export function ProfilePage() {
             }}
           />
         )}
+      </div>
+
+      <h2 className="section">My streaming services</h2>
+      <div className="panel">
+        <MyServicesPicker />
       </div>
 
       <p className="muted small center spaced">

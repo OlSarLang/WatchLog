@@ -33,6 +33,7 @@ export interface TrackedShow {
   runtime?: number; // typical episode length in minutes
   genres?: string[];
   fetchedAt: number;
+  providers?: TitleProviders;
 }
 
 export interface TrackedMovie {
@@ -48,6 +49,7 @@ export interface TrackedMovie {
   watchedAt?: number;
   /** Release dates in your country (cinema / digital), fetched with the movie. */
   releases?: MovieReleases;
+  providers?: TitleProviders;
 }
 
 export interface MovieReleases {
@@ -55,6 +57,13 @@ export interface MovieReleases {
   country?: string; // where the dates are from: your country, or the US when yours has none
   cinema?: string; // YYYY-MM-DD
   digital?: string; // streaming / rent / buy
+  fetchedAt: number;
+}
+
+/** Which streaming services carry a title, in your country (stream/free/with-ads only, not rent/buy). */
+export interface TitleProviders {
+  region: string; // refetched if you change your streaming country
+  ids: number[]; // TMDB provider_ids
   fetchedAt: number;
 }
 

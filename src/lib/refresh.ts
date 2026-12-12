@@ -29,17 +29,19 @@ async function run(force: boolean) {
   const now = Date.now();
   const { shows, movies } = useStore.getState();
 
+  const region = getRegion();
   const staleShows = Object.values(shows).filter((s) => {
     if (!s.genres) return true;
+    if (!s.providers || s.providers.region !== region) return true;
     if (force && s.status === 'watching') return true;
     const maxAge = s.tmdbStatus === 'Ended' || s.tmdbStatus === 'Canceled' ? 7 * DAY : DAY / 2;
     return now - (s.fetchedAt || 0) > maxAge;
   });
-  const region = getRegion();
   const today = todayStr();
   const moviesToRefresh = Object.values(movies).filter((m) => {
     if (!m.genres) return true;
     if (m.status !== 'watchlist') return false;
+    if (!m.providers || m.providers.region !== region) return true;
     const r = m.releases;
     if (!r || r.region !== region) return true;
     // Out digitally already: dates won't change any more.

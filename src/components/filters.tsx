@@ -1,6 +1,8 @@
 import type { ReactionId } from '../types';
 import { activeFilterCount, NO_FILTERS, type Filters } from '../lib/filters';
 import { fmtStars, REACTIONS, STAR_STEPS } from '../lib/ratings';
+import { getMyServices } from '../lib/services';
+import { go } from '../lib/router';
 import { Icon } from './ui';
 
 export function FilterButton({ filters, open, onToggle }: { filters: Filters; open: boolean; onToggle: () => void }) {
@@ -98,6 +100,28 @@ export function FilterPanel({
           </div>
         ) : (
           <p className="muted small">Genres are still loading for your library. They'll appear here shortly.</p>
+        )}
+      </div>
+
+      <div className="filter-group">
+        <div className="filter-label">Availability</div>
+        {getMyServices().length ? (
+          <div className="filter-chips">
+            <button
+              className={`chip${filters.availableOnly ? ' active' : ''}`}
+              aria-pressed={filters.availableOnly}
+              onClick={() => onChange({ ...filters, availableOnly: !filters.availableOnly })}
+            >
+              Available to me
+            </button>
+          </div>
+        ) : (
+          <p className="muted small">
+            <button className="text-btn" onClick={() => go('/profile')}>
+              Pick your streaming services
+            </button>{' '}
+            to filter by what you can watch.
+          </p>
         )}
       </div>
 

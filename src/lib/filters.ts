@@ -1,25 +1,33 @@
 import { useState } from 'react';
 import type { Rating, ReactionId } from '../types';
+import { availableToMe, getMyServices } from './services';
 
 export interface Filters {
   minStars: number; // 0 = any
   maxStars: number; // 0 = any
   reactions: ReactionId[]; // match any of these
   genres: string[]; // must have all of these (Comedy + Crime = crime comedies)
+  availableOnly: boolean; // only titles streaming on one of "my services"
 }
 
-export const NO_FILTERS: Filters = { minStars: 0, maxStars: 0, reactions: [], genres: [] };
+export const NO_FILTERS: Filters = { minStars: 0, maxStars: 0, reactions: [], genres: [], availableOnly: false };
 
 /** How many filter groups are switched on (for the badge on the Filter button). */
 export const activeFilterCount = (f: Filters) =>
-  (f.minStars || f.maxStars ? 1 : 0) + (f.reactions.length ? 1 : 0) + (f.genres.length ? 1 : 0);
+  (f.minStars || f.maxStars ? 1 : 0) + (f.reactions.length ? 1 : 0) + (f.genres.length ? 1 : 0) + (f.availableOnly ? 1 : 0);
 
 /** Star and face filters only match items you've rated that way. */
-export function matchesFilters(f: Filters, rating: Rating | undefined, genres: string[] | undefined) {
+export function matchesFilters(
+  f: Filters,
+  rating: Rating | undefined,
+  genres: string[] | undefined,
+  providerIds?: number[],
+) {
   if (f.minStars && (!rating?.stars || rating.stars < f.minStars)) return false;
   if (f.maxStars && (!rating?.stars || rating.stars > f.maxStars)) return false;
   if (f.reactions.length && (!rating?.reaction || !f.reactions.includes(rating.reaction))) return false;
   if (f.genres.length && !f.genres.every((g) => genres?.includes(g))) return false;
+  if (f.availableOnly && !availableToMe(providerIds, getMyServices())) return false;
   return true;
 }
 

@@ -488,6 +488,97 @@ a.provider:active img {
   font-size: 15px;
 }
 
+/* "On Netflix" etc badge on poster thumbnails, from My streaming services */
+.service-badge {
+  position: absolute;
+  top: 5px;
+  left: 5px;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  overflow: hidden;
+  background: var(--bg3);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4);
+}
+.service-badge img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.service-badge .logo-fallback.small {
+  width: 100%;
+  height: 100%;
+  border-radius: 0;
+  font-size: 11px;
+  box-shadow: none;
+}
+
+/* My streaming services picker, in Profile */
+.service-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(64px, 1fr));
+  gap: 14px 10px;
+  max-height: 420px;
+  overflow-y: auto;
+  padding-top: 2px;
+}
+.service-tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  background: none;
+  border: none;
+  padding: 0;
+}
+.service-tile img,
+.service-tile .logo-fallback {
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+  background: var(--bg3);
+  font-weight: 800;
+  opacity: 0.45;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+  transition: opacity 0.15s, box-shadow 0.15s;
+}
+.service-tile.on img,
+.service-tile.on .logo-fallback {
+  opacity: 1;
+  box-shadow: 0 0 0 2px var(--accent-fg), 0 2px 8px rgba(0, 0, 0, 0.35);
+}
+.service-tile:active img,
+.service-tile:active .logo-fallback {
+  transform: scale(0.94);
+}
+.service-tile .check {
+  position: absolute;
+  top: -3px;
+  right: 6px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--accent-fg);
+  color: var(--accent-ink);
+  display: grid;
+  place-items: center;
+  font-size: 11px;
+  font-weight: 800;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
+}
+.service-tile .name {
+  font-size: 11px;
+  line-height: 1.2;
+  color: var(--muted);
+  text-align: center;
+}
+.service-tile.on .name {
+  color: var(--fg);
+}
+
 /* Quick "mark as watched" button on poster thumbnails */
 .quick-watch {
   position: absolute;

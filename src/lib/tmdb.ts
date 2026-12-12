@@ -1,5 +1,6 @@
-import type { EpisodeRef, MovieReleases, MovieStatus, ShowStatus, TrackedMovie, TrackedShow } from '../types';
+import type { EpisodeRef, MovieReleases, MovieStatus, ShowStatus, TitleProviders, TrackedMovie, TrackedShow } from '../types';
 import { getRegion } from './region';
+import type { CountryProviders } from './watch';
 
 const BASE = 'https://api.themoviedb.org/3';
 const KEY_STORAGE = 'watchlog.tmdbKey';
@@ -101,6 +102,7 @@ export interface TmdbShow {
   seasons?: { season_number: number; episode_count: number; air_date: string | null; name: string }[];
   last_episode_to_air?: TmdbEpisode | null;
   next_episode_to_air?: TmdbEpisode | null;
+  'watch/providers'?: { results: Record<string, CountryProviders> };
 }
 
 export interface TmdbMovie {
@@ -114,6 +116,7 @@ export interface TmdbMovie {
   genres?: { id: number; name: string }[];
   belongs_to_collection?: { id: number; name: string; poster_path: string | null } | null;
   release_dates?: { results: { iso_3166_1: string; release_dates: { type: number; release_date: string }[] }[] };
+  'watch/providers'?: { results: Record<string, CountryProviders> };
 }
 
 export interface TmdbSearchItem {
@@ -135,10 +138,11 @@ interface Paged<T> {
   results: T[];
 }
 
-export const getShow = (id: number) => tmdb<TmdbShow>(`/tv/${id}`);
+// Watch providers come along so the library can badge "On Netflix" without a request per title.
+export const getShow = (id: number) => tmdb<TmdbShow>(`/tv/${id}`, { append_to_response: 'watch/providers' });
 export const getSeason = (id: number, season: number) => tmdb<{ episodes: TmdbEpisode[] }>(`/tv/${id}/season/${season}`);
 // Release dates come along so Upcoming can show cinema and digital dates for your country.
-export const getMovie = (id: number) => tmdb<TmdbMovie>(`/movie/${id}`, { append_to_response: 'release_dates' });
+export const getMovie = (id: number) => tmdb<TmdbMovie>(`/movie/${id}`, { append_to_response: 'release_dates,watch/providers' });
 
 export interface TmdbCollection {
   id: number;
@@ -166,6 +170,14 @@ export function pickReleases(d: TmdbMovie, region = getRegion()): MovieReleases 
     return cinema || digital ? { region, country: code, cinema, digital, fetchedAt: Date.now() } : undefined;
   };
   return forRegion(region) ?? (region !== 'US' ? forRegion('US') : undefined) ?? { region, fetchedAt: Date.now() };
+}
+
+/** Streaming/free/with-ads providers for your country, from an append_to_response "watch/providers" block. */
+export function pickProviders(results: Record<string, CountryProviders> | undefined, region = getRegion()): TitleProviders {
+  const p = results?.[region];
+  const ids = new Set<number>();
+  for (const x of [...(p?.flatrate ?? []), ...(p?.free ?? []), ...(p?.ads ?? [])]) ids.add(x.provider_id);
+  return { region, ids: [...ids], fetchedAt: Date.now() };
 }
 
 export async function searchMulti(query: string) {
@@ -204,6 +216,7 @@ export function toTrackedShow(d: TmdbShow, status: ShowStatus): TrackedShow {
     runtime: d.episode_run_time?.[0] || d.last_episode_to_air?.runtime || undefined,
     genres: d.genres?.map((g) => g.name) ?? [],
     fetchedAt: Date.now(),
+    providers: pickProviders(d['watch/providers']?.results),
   };
 }
 
@@ -220,6 +233,7 @@ export function toTrackedMovie(d: TmdbMovie, status: MovieStatus): TrackedMovie 
     addedAt: Date.now(),
     watchedAt: status === 'watched' ? Date.now() : undefined,
     releases: pickReleases(d),
+    providers: pickProviders(d['watch/providers']?.results),
   };
 }
 

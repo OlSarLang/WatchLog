@@ -10,6 +10,7 @@ export interface Provider {
   provider_name: string;
   logo_path: string | null;
   display_priority?: number;
+  display_priorities?: Record<string, number>; // per-country ranking, from the master provider list
 }
 
 export interface CountryProviders {
