@@ -80,8 +80,14 @@ p {
 main {
   max-width: 760px;
   margin: 0 auto;
-  padding: calc(var(--nav-h) + env(safe-area-inset-top)) 16px calc(env(safe-area-inset-bottom) + 20px);
+  padding: 0 16px calc(var(--nav-h) + env(safe-area-inset-bottom) + 28px);
   min-height: 100vh;
+}
+@media (min-width: 1000px) {
+  main {
+    /* PC keeps the nav at the top (see .top-nav below), so main makes room up there instead. */
+    padding: calc(var(--nav-h) + env(safe-area-inset-top)) 16px calc(env(safe-area-inset-bottom) + 20px);
+  }
 }
 
 /* ---------- layout helpers ---------- */
@@ -162,7 +168,7 @@ ol.tight {
 /* ---------- header & nav ---------- */
 .page-header {
   position: sticky;
-  top: calc(var(--nav-h) + env(safe-area-inset-top));
+  top: 0;
   z-index: 5;
   display: flex;
   align-items: center;
@@ -170,6 +176,11 @@ ol.tight {
   margin: 0 -16px 8px;
   padding: calc(env(safe-area-inset-top) + 12px) 16px 12px;
   background: linear-gradient(var(--bg) 75%, transparent);
+}
+@media (min-width: 1000px) {
+  .page-header {
+    top: calc(var(--nav-h) + env(safe-area-inset-top));
+  }
 }
 .page-header:has(+ .tabs) {
   background: var(--bg);
@@ -196,13 +207,24 @@ ol.tight {
   position: fixed;
   left: 0;
   right: 0;
-  top: 0;
+  bottom: 0;
   z-index: 10;
   background: var(--nav-bg);
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
-  border-bottom: 1px solid var(--line);
-  padding-top: env(safe-area-inset-top);
+  border-top: 1px solid var(--line);
+  padding-bottom: env(safe-area-inset-bottom);
+}
+@media (min-width: 1000px) {
+  /* PC only: the nav moves to the top of the screen instead of the bottom. */
+  .top-nav {
+    top: 0;
+    bottom: auto;
+    border-top: none;
+    border-bottom: 1px solid var(--line);
+    padding-bottom: 0;
+    padding-top: env(safe-area-inset-top);
+  }
 }
 .top-nav .inner {
   max-width: 760px;
@@ -227,18 +249,23 @@ ol.tight {
   color: var(--accent-fg);
 }
 
-/* ---------- bulk selection bar (sits at the very bottom, nav is at the top now) ---------- */
+/* ---------- bulk selection bar (sits just above the bottom nav; PC moves the nav to the top) ---------- */
 .selection-bar {
   position: fixed;
   left: 0;
   right: 0;
-  bottom: 0;
+  bottom: var(--nav-h);
   z-index: 11;
   padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
   background: var(--nav-bg);
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
   border-top: 1px solid var(--line);
+}
+@media (min-width: 1000px) {
+  .selection-bar {
+    bottom: 0;
+  }
 }
 .selection-bar > .selection-top,
 .selection-bar > .selection-actions {
@@ -1252,13 +1279,18 @@ a.provider:active img {
 /* Top tab bar (Shows / Movies). Sticks just below the page header while scrolling. */
 .tabs {
   position: sticky;
-  top: calc(var(--nav-h) + env(safe-area-inset-top) + 64px);
+  top: calc(env(safe-area-inset-top) + 64px);
   z-index: 4;
   display: flex;
   margin: -8px -16px 16px;
   padding: 0 6px;
   background: var(--bg);
   border-bottom: 1px solid var(--line);
+}
+@media (min-width: 1000px) {
+  .tabs {
+    top: calc(var(--nav-h) + env(safe-area-inset-top) + 64px);
+  }
 }
 .tab {
   flex: 1;
@@ -1627,7 +1659,7 @@ input[type='text']:focus {
   position: fixed;
   left: 0;
   right: 0;
-  bottom: calc(env(safe-area-inset-bottom) + 12px);
+  bottom: calc(var(--nav-h) + env(safe-area-inset-bottom) + 12px);
   z-index: 20;
   display: flex;
   flex-direction: column;
@@ -1635,6 +1667,11 @@ input[type='text']:focus {
   gap: 8px;
   padding: 0 16px;
   pointer-events: none;
+}
+@media (min-width: 1000px) {
+  .toaster {
+    bottom: calc(env(safe-area-inset-bottom) + 12px);
+  }
 }
 .toast {
   pointer-events: auto;
@@ -2361,12 +2398,18 @@ input[type='text']:focus {
   display: flex;
   align-items: center;
   gap: 10px;
-  margin: 10px 0 0;
+  margin: calc(env(safe-area-inset-top) + 10px) 0 0;
   padding: 10px 12px;
   border-radius: 12px;
   background: var(--prompt-bg);
   box-shadow: inset 0 0 0 1.5px var(--accent);
   font-size: 14px;
+}
+@media (min-width: 1000px) {
+  .sync-bar {
+    /* main's top padding already covers the safe area up here, so no extra margin needed. */
+    margin: 10px 0 0;
+  }
 }
 
 /* Profile: current TMDB key */
