@@ -170,13 +170,7 @@ function ShowTile({
             <RatingBadge rating={rating} />
             <ServiceBadge provider={provider} />
             <SelectToggle id={s.id} title={s.name} selection={selection} />
-            {selection.active ? (
-              <span className={`quick-watch select-mark${picked ? ' on' : ''}`} aria-hidden>
-                {picked && <Icon name="check" size={18} />}
-              </span>
-            ) : (
-              <QuickWatchButton kind="tv" id={s.id} title={s.name} />
-            )}
+            <QuickWatchButton kind="tv" id={s.id} title={s.name} locked={selection.active} />
           </>
         }
       />
@@ -222,13 +216,7 @@ function MovieTile({
             <RatingBadge rating={rating} />
             <ServiceBadge provider={provider} />
             <SelectToggle id={m.id} title={m.title} selection={selection} />
-            {selection.active ? (
-              <span className={`quick-watch select-mark${picked ? ' on' : ''}`} aria-hidden>
-                {picked && <Icon name="check" size={18} />}
-              </span>
-            ) : (
-              <QuickWatchButton kind="movie" id={m.id} title={m.title} />
-            )}
+            <QuickWatchButton kind="movie" id={m.id} title={m.title} locked={selection.active} />
           </>
         }
       />

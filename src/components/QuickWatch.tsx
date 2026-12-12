@@ -13,8 +13,12 @@ const EMPTY: Record<string, number> = {};
  * Round ✓ button for poster thumbnails.
  * Movie: toggles watched / watchlist. Show: marks every aired episode watched (un-marking asks first).
  * Titles not in the library yet are added automatically. Every action has an Undo.
+ *
+ * `locked`: during multi-select, keeps showing the real watched/caught-up/finished status
+ * (instead of swapping it out) but drops the click handler, so a tap falls through to the tile
+ * underneath (toggling selection) rather than accidentally marking something watched.
  */
-export function QuickWatchButton({ kind, id, title }: { kind: 'tv' | 'movie'; id: number; title: string }) {
+export function QuickWatchButton({ kind, id, title, locked }: { kind: 'tv' | 'movie'; id: number; title: string; locked?: boolean }) {
   const movie = useStore((s) => (kind === 'movie' ? s.movies[id] : undefined));
   const show = useStore((s) => (kind === 'tv' ? s.shows[id] : undefined));
   const w = useStore((s) => (kind === 'tv' ? s.watched[id] : undefined)) ?? EMPTY;
@@ -30,6 +34,14 @@ export function QuickWatchButton({ kind, id, title }: { kind: 'tv' | 'movie'; id
       : !!show && (show.status === 'finished' || (isEnded(show) && !!p && p.aired > 0 && p.remaining === 0));
   // A tracked show with nothing aired yet has nothing to mark.
   if (show && p && p.aired === 0) return null;
+
+  if (locked) {
+    return (
+      <span className={`quick-watch${isWatched ? ' on' : ''}${isFinished ? ' done' : ''}`} aria-hidden>
+        <Icon name="check" size={18} />
+      </span>
+    );
+  }
 
   const run = async () => {
     const st = useStore.getState();

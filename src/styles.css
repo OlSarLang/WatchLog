@@ -660,9 +660,9 @@ a.provider:active img {
   left: 5px;
   bottom: 5px;
   z-index: 2;
-  width: 26px;
-  height: 26px;
-  border-radius: 50%;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
   display: grid;
   place-items: center;
   background: rgba(10, 10, 12, 0.55);
@@ -703,14 +703,15 @@ a.provider:active img {
 }
 
 /* Captain America shield palette for the MCU page: recolors every var(--accent*) use below it
-   (progress bar, active tab/chip, badges) without touching any other page. */
+   (progress bar, active tab/chip, badges) without touching any other page. Blue, not red/yellow,
+   is the "active" colour here — red is reserved for the header's decorative gradient only, since
+   an accent-colored progress bar reads as the app's existing red "dropped" state otherwise. */
 .mcu-theme {
-  --accent: #d6202c;
+  --accent: #3657c7;
   --accent-ink: #ffffff;
-  --accent-fg: #ef3b3b;
+  --accent-fg: #5b7cf0;
 }
 .mcu-theme .page-header {
-  position: relative;
   margin: 0 -16px 0;
   padding: calc(env(safe-area-inset-top) + 12px) 16px 16px;
   background: linear-gradient(135deg, #0c1a4d 0%, #182a68 45%, #a81c27 100%);
@@ -772,15 +773,6 @@ a.provider:active img {
 .tile.picked .poster {
   box-shadow: 0 0 0 3px var(--accent-fg);
 }
-.select-mark {
-  box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.55), 0 2px 8px rgba(0, 0, 0, 0.5);
-}
-.select-mark.on {
-  background: var(--accent);
-  color: var(--accent-ink);
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
-}
-
 /* Monthly calendar (Upcoming → Calendar) */
 .cal-nav {
   display: flex;
