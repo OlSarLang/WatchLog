@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react';
 import { useStore } from '../store';
+import type { Ep, TrackedShow } from '../types';
 import { fmtEp } from '../lib/episodes';
 import { movieReleaseEvents } from '../lib/releases';
-import { fmtDate, relativeDay, todayStr } from '../lib/util';
+import { DAY, fmtDate, relativeDay, todayStr } from '../lib/util';
 import { go } from '../lib/router';
 import { Empty, Icon, Poster } from '../components/ui';
 import { downloadCalendar } from '../lib/ics';
@@ -18,10 +19,59 @@ interface Item {
   key: string;
 }
 
+interface AiringItem {
+  show: TrackedShow;
+  airDate: string;
+  ep: Ep;
+}
+
+function weekdayLabel(dateStr: string): string {
+  const d = new Date(dateStr + 'T00:00:00');
+  const today = new Date(todayStr() + 'T00:00:00');
+  const diffDays = Math.round((d.getTime() - today.getTime()) / DAY);
+  if (diffDays === 0) return 'Today';
+  if (diffDays === 1) return 'Tomorrow';
+  return d.toLocaleDateString(undefined, { weekday: 'short' });
+}
+
+/** Shows you're watching with a next episode airing in the next 7 days — a quick glance, no permission needed. */
+function AiringThisWeek({ items }: { items: AiringItem[] }) {
+  if (!items.length) return null;
+  return (
+    <>
+      <h2 className="section">Airing this week</h2>
+      <div className="airing-strip">
+        {items.map((a) => (
+          <div key={a.show.id} className="airing-card" role="link" onClick={() => go(`/show/${a.show.id}`)}>
+            <Poster path={a.show.posterPath} title={a.show.name} size="w92" />
+            <div className="muted small">{weekdayLabel(a.airDate)}</div>
+            <div className="small">{fmtEp(a.ep.season, a.ep.episode)}</div>
+          </div>
+        ))}
+      </div>
+    </>
+  );
+}
+
 /** Air dates for new episodes, and release dates for watchlist movies, grouped by day. */
 export function UpcomingList() {
   const shows = useStore((s) => s.shows);
   const movies = useStore((s) => s.movies);
+
+  const airingThisWeek = useMemo(() => {
+    const today = todayStr();
+    const end = todayStr(new Date(Date.now() + 6 * DAY));
+    const items: AiringItem[] = [];
+    for (const show of Object.values(shows)) {
+      if (show.status !== 'watching') continue;
+      const next = show.nextToAir;
+      if (next?.airDate && next.airDate >= today && next.airDate <= end) {
+        items.push({ show, airDate: next.airDate, ep: { season: next.season, episode: next.episode } });
+      }
+    }
+    items.sort((a, b) => a.airDate.localeCompare(b.airDate));
+    return items;
+  }, [shows]);
 
   const groups = useMemo(() => {
     const today = todayStr();
@@ -53,14 +103,18 @@ export function UpcomingList() {
 
   if (groups.length === 0) {
     return (
-      <Empty title="Nothing scheduled">
-        <p>Air dates for new episodes of your shows, and release dates for movies on your watchlist, will show up here.</p>
-      </Empty>
+      <>
+        <AiringThisWeek items={airingThisWeek} />
+        <Empty title="Nothing scheduled">
+          <p>Air dates for new episodes of your shows, and release dates for movies on your watchlist, will show up here.</p>
+        </Empty>
+      </>
     );
   }
 
   return (
     <>
+      <AiringThisWeek items={airingThisWeek} />
       {groups.map(([date, items]) => (
         <section key={date}>
           <h2 className="section">

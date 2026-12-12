@@ -701,6 +701,49 @@ a.provider:active img {
 .mcu-progress b {
   color: var(--accent-fg);
 }
+
+/* Captain America shield palette for the MCU page: recolors every var(--accent*) use below it
+   (progress bar, active tab/chip, badges) without touching any other page. */
+.mcu-theme {
+  --accent: #d6202c;
+  --accent-ink: #ffffff;
+  --accent-fg: #ef3b3b;
+}
+.mcu-theme .page-header {
+  position: relative;
+  margin: 0 -16px 0;
+  padding: calc(env(safe-area-inset-top) + 12px) 16px 16px;
+  background: linear-gradient(135deg, #0c1a4d 0%, #182a68 45%, #a81c27 100%);
+  color: #fff;
+  overflow: hidden;
+  isolation: isolate;
+}
+.mcu-theme .page-header::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  right: -16px;
+  top: -16px;
+  width: 110px;
+  height: 110px;
+  opacity: 0.5;
+  background:
+    radial-gradient(circle at center, transparent 0 33%, rgba(255, 255, 255, 0.16) 34% 44%, transparent 45%),
+    radial-gradient(circle at center, transparent 0 54%, rgba(255, 255, 255, 0.12) 55% 65%, transparent 66%);
+}
+.mcu-theme .page-header h1,
+.mcu-theme .page-header .icon-btn {
+  color: #fff;
+}
+.mcu-theme .page-header .icon-btn {
+  background: rgba(255, 255, 255, 0.16);
+}
+.mcu-theme .tabs {
+  margin-top: 0;
+  border-bottom: 4px solid transparent;
+  border-image: linear-gradient(90deg, #0c1a4d 0 30%, #fff 30% 70%, #a81c27 70%) 1;
+}
+
 .seen-badge {
   position: absolute;
   top: 5px;
@@ -1173,6 +1216,16 @@ a.provider:active img {
   transform: scale(0.88);
   background: var(--accent);
   color: var(--accent-ink);
+}
+.check-btn.binged {
+  width: auto;
+  height: 40px;
+  border-radius: 20px;
+  padding: 0 14px;
+  gap: 5px;
+  font-size: 13px;
+  font-weight: 800;
+  white-space: nowrap;
 }
 .check-circle {
   width: 34px;

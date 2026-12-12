@@ -83,7 +83,7 @@ export function McuPage({ from }: { from?: 'tv' | 'movie' }) {
   const list = useStableList(view ? (tab === 'released' ? view.released : view.upcoming) : [], (i) => `${i.kind}${i.id}`, `${tab}|${kind}`);
 
   return (
-    <>
+    <div className="mcu-theme">
       <PageHeader title="Marvel (MCU)" showBack />
       <Tabs
         value={tab}
@@ -163,6 +163,6 @@ export function McuPage({ from }: { from?: 'tv' | 'movie' }) {
           <p className="faint small center spaced">MCU list based on TMDB's "Marvel Cinematic Universe" keyword.</p>
         </>
       )}
-    </>
+    </div>
   );
 }
