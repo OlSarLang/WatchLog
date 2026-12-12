@@ -12,7 +12,7 @@ import { activeFilterCount, matchesFilters, NO_FILTERS, useFilters, useSessionFl
 import type { MovieStatus, Rating, ShowStatus, TrackedMovie, TrackedShow } from '../types';
 import { lastWatchedAt, progress } from '../lib/episodes';
 import { parseLocalDate, plural, todayStr } from '../lib/util';
-import { Empty, Icon, McuButton, PageHeader, Poster, ProgressBar, Tabs } from '../components/ui';
+import { DiscoverButton, Empty, Icon, McuButton, PageHeader, Poster, ProgressBar, Tabs } from '../components/ui';
 import { ServiceBadge } from '../components/ServiceBadge';
 import { getMyServices, myProvider, useProviderMap } from '../lib/services';
 import { toast } from '../lib/toast';
@@ -304,6 +304,7 @@ export function ShowsPage() {
     <>
       <PageHeader title="Shows">
         <McuButton kind="tv" />
+        <DiscoverButton kind="tv" />
         <SelectButton selection={selection} label="Select shows" />
         <FilterButton filters={filters} open={filtersOpen} onToggle={() => setFiltersOpen(!filtersOpen)} />
       </PageHeader>
@@ -439,6 +440,7 @@ export function MoviesPage() {
     <>
       <PageHeader title="Movies">
         <McuButton kind="movie" />
+        <DiscoverButton kind="movie" />
         <RandomPickButton items={pickable} what="watchlist" />
         <SelectButton selection={selection} label="Select movies" />
         <FilterButton filters={filters} open={filtersOpen} onToggle={() => setFiltersOpen(!filtersOpen)} />

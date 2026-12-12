@@ -8,6 +8,7 @@ import { MyServicesPicker } from '../components/MyServices';
 import { toast } from '../lib/toast';
 import { go } from '../lib/router';
 import { fmtDuration } from '../lib/util';
+import { minutesFor, progress } from '../lib/episodes';
 import { getRegion, getRegions, regionName, setRegion } from '../lib/watch';
 import { DEFAULT_PIRATE_URL, getPirateTemplate, setPirateTemplate } from '../lib/pirate';
 import { Icon, KeyForm, PageHeader, Tabs, ThemeSwitcher, type IconName } from '../components/ui';
@@ -266,12 +267,22 @@ export function ProfilePage() {
       tvMinutes += n * (shows[+id]?.runtime || DEFAULT_EPISODE_MIN);
     }
     const seenMovies = Object.values(movies).filter((m) => m.status === 'watched');
+    let queueMinutes = 0;
+    for (const s of Object.values(shows)) {
+      if (s.status !== 'watching') continue;
+      queueMinutes += minutesFor(s, progress(s, watched[s.id]).remaining);
+    }
+    for (const m of Object.values(movies)) {
+      if (m.status !== 'watchlist') continue;
+      queueMinutes += m.runtime || DEFAULT_MOVIE_MIN;
+    }
     return {
       episodes,
       tvMinutes,
       shows: Object.keys(shows).length,
       movies: seenMovies.length,
       movieMinutes: seenMovies.reduce((sum, m) => sum + (m.runtime || DEFAULT_MOVIE_MIN), 0),
+      queueMinutes,
     };
   }, [shows, movies, watched]);
 
@@ -305,6 +316,10 @@ export function ProfilePage() {
         <div className="stat">
           <div className="value">{stats.movies.toLocaleString()}</div>
           <div className="label">Movies watched</div>
+        </div>
+        <div className="stat">
+          <div className="value">{fmtDuration(stats.queueMinutes)}</div>
+          <div className="label">Time left in your queue</div>
         </div>
       </div>
 

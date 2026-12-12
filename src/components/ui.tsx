@@ -127,6 +127,12 @@ const ICONS: Record<string, ReactNode> = {
       <circle cx="6" cy="17" r="2.2" />
     </>
   ),
+  sparkles: (
+    <>
+      <path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z" />
+      <path d="M19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9z" />
+    </>
+  ),
 };
 
 export type IconName = keyof typeof ICONS;
@@ -270,6 +276,15 @@ export function McuButton({ kind }: { kind: 'tv' | 'movie' }) {
   return (
     <button className="btn small mcu-btn" onClick={() => go(`/mcu/${kind}`)} aria-label="Marvel Cinematic Universe">
       <Icon name="shield" size={16} /> MCU
+    </button>
+  );
+}
+
+/** Opens "What's new on your services", pre-filtered to that kind. */
+export function DiscoverButton({ kind }: { kind: 'tv' | 'movie' }) {
+  return (
+    <button className="icon-btn" onClick={() => go(`/discover/${kind}`)} aria-label="What's new on your services" title="What's new on your services">
+      <Icon name="sparkles" size={20} />
     </button>
   );
 }

@@ -2,9 +2,10 @@ import { useMemo, useState } from 'react';
 import { useStore } from '../store';
 import { fmtEp } from '../lib/episodes';
 import { DAY, plural, todayStr } from '../lib/util';
-import { Empty, PageHeader, Poster } from '../components/ui';
+import { Empty, PageHeader, Poster, Tabs } from '../components/ui';
 
 type Kind = 'all' | 'tv' | 'movie';
+type Mode = 'watched' | 'added';
 
 interface Entry {
   key: string;
@@ -38,11 +39,12 @@ function epRange(eps: { season: number; episode: number }[]) {
   return `${fmtEp(a.season, a.episode)} – ${fmtEp(b.season, b.episode)}`;
 }
 
-/** Everything you've watched, newest first, grouped by day. Episodes of one show on one day are shown together. */
+/** Everything you've watched or added, newest first, grouped by day. Episodes of one show on one day are shown together. */
 export function HistoryPage() {
   const shows = useStore((s) => s.shows);
   const movies = useStore((s) => s.movies);
   const watched = useStore((s) => s.watched);
+  const [mode, setMode] = useState<Mode>(() => (sessionStorage.getItem('historyMode') as Mode) || 'watched');
   const [kind, setKind] = useState<Kind>(() => (sessionStorage.getItem('historyKind') as Kind) || 'all');
   const [pages, setPages] = useState(1);
 
@@ -54,55 +56,89 @@ export function HistoryPage() {
       const day = todayStr(new Date(e.at));
       byDay.set(day, [...(byDay.get(day) ?? []), e]);
     };
-    if (kind !== 'movie') {
-      for (const [sid, eps] of Object.entries(watched)) {
-        const show = shows[+sid];
-        if (!show) continue;
-        // Group this show's episodes per day.
-        const perDay = new Map<string, { at: number; season: number; episode: number }[]>();
-        for (const [k, at] of Object.entries(eps)) {
-          if (at <= 1) {
+    if (mode === 'watched') {
+      if (kind !== 'movie') {
+        for (const [sid, eps] of Object.entries(watched)) {
+          const show = shows[+sid];
+          if (!show) continue;
+          // Group this show's episodes per day.
+          const perDay = new Map<string, { at: number; season: number; episode: number }[]>();
+          for (const [k, at] of Object.entries(eps)) {
+            if (at <= 1) {
+              undated++;
+              continue;
+            }
+            const [season, episode] = k.split(':').map(Number);
+            const day = todayStr(new Date(at));
+            perDay.set(day, [...(perDay.get(day) ?? []), { at, season, episode }]);
+          }
+          for (const [day, list] of perDay) {
+            list.sort((a, b) => a.season - b.season || a.episode - b.episode);
+            add({
+              key: `s${sid}-${day}`,
+              at: Math.max(...list.map((x) => x.at)),
+              kind: 'tv',
+              id: show.id,
+              title: show.name,
+              poster: show.posterPath,
+              eps: list,
+            });
+          }
+        }
+      }
+      if (kind !== 'tv') {
+        for (const m of Object.values(movies)) {
+          if (m.status !== 'watched') continue;
+          if (!m.watchedAt || m.watchedAt <= 1) {
             undated++;
             continue;
           }
-          const [season, episode] = k.split(':').map(Number);
-          const day = todayStr(new Date(at));
-          perDay.set(day, [...(perDay.get(day) ?? []), { at, season, episode }]);
-        }
-        for (const [day, list] of perDay) {
-          list.sort((a, b) => a.season - b.season || a.episode - b.episode);
-          add({
-            key: `s${sid}-${day}`,
-            at: Math.max(...list.map((x) => x.at)),
-            kind: 'tv',
-            id: show.id,
-            title: show.name,
-            poster: show.posterPath,
-            eps: list,
-          });
+          add({ key: `m${m.id}`, at: m.watchedAt, kind: 'movie', id: m.id, title: m.title, poster: m.posterPath });
         }
       }
-    }
-    if (kind !== 'tv') {
-      for (const m of Object.values(movies)) {
-        if (m.status !== 'watched') continue;
-        if (!m.watchedAt || m.watchedAt <= 1) {
-          undated++;
-          continue;
+    } else {
+      // "Added": every tracked show/movie, regardless of status, by when it joined your library.
+      if (kind !== 'movie') {
+        for (const show of Object.values(shows)) {
+          if (!show.addedAt || show.addedAt <= 1) {
+            undated++;
+            continue;
+          }
+          add({ key: `sa${show.id}`, at: show.addedAt, kind: 'tv', id: show.id, title: show.name, poster: show.posterPath });
         }
-        add({ key: `m${m.id}`, at: m.watchedAt, kind: 'movie', id: m.id, title: m.title, poster: m.posterPath });
+      }
+      if (kind !== 'tv') {
+        for (const m of Object.values(movies)) {
+          if (!m.addedAt || m.addedAt <= 1) {
+            undated++;
+            continue;
+          }
+          add({ key: `ma${m.id}`, at: m.addedAt, kind: 'movie', id: m.id, title: m.title, poster: m.posterPath });
+        }
       }
     }
     const days = [...byDay.entries()].sort((a, b) => b[0].localeCompare(a[0]));
     for (const [, list] of days) list.sort((a, b) => b.at - a.at);
     return { days, undated };
-  }, [shows, movies, watched, kind]);
+  }, [shows, movies, watched, kind, mode]);
 
   const shown = days.slice(0, pages * PAGE);
 
   return (
     <>
       <PageHeader title="History" showBack />
+      <Tabs
+        value={mode}
+        onChange={(v) => {
+          sessionStorage.setItem('historyMode', v);
+          setMode(v);
+          setPages(1);
+        }}
+        tabs={[
+          { id: 'watched', label: 'Watched' },
+          { id: 'added', label: 'Added' },
+        ]}
+      />
       <div className="chips">
         {(
           [
@@ -127,7 +163,7 @@ export function HistoryPage() {
 
       {!days.length ? (
         <Empty title="Nothing yet">
-          <p>Episodes and movies you mark as watched show up here, by day.</p>
+          <p>{mode === 'watched' ? 'Episodes and movies you mark as watched show up here, by day.' : 'Shows and movies you add show up here, by day.'}</p>
         </Empty>
       ) : (
         <>
@@ -146,6 +182,8 @@ export function HistoryPage() {
                             <span className="ep-code inline">{epRange(e.eps)}</span>
                             {e.eps.length > 1 && ` · ${plural(e.eps.length, 'episode')}`}
                           </>
+                        ) : mode === 'added' ? (
+                          e.kind === 'tv' ? 'Show' : 'Movie'
                         ) : (
                           'Movie'
                         )}

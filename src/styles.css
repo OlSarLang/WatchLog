@@ -1938,6 +1938,13 @@ input[type='text']:focus {
   right: 12px;
   background: var(--bg3);
 }
+.mood-chips {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 2px;
+}
 .pick-poster {
   width: 170px;
   margin-top: 6px;

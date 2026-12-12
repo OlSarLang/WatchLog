@@ -17,32 +17,64 @@ export interface PickItem {
 
 /**
  * Dice button: picks something at random from `items` (whatever the page is showing, so filters,
- * search and lists narrow it down). Works for shows and movies alike.
+ * search and lists narrow it down). Works for shows and movies alike. When `genres` is given, the
+ * result sheet offers mood chips to narrow the pool and re-roll within just that genre.
  */
-export function RandomPickButton({ items, what }: { items: PickItem[]; what: string }) {
+export function RandomPickButton({ items, what, genres }: { items: PickItem[]; what: string; genres?: string[] }) {
   const [pick, setPick] = useState<PickItem | null>(null);
+  const [mood, setMood] = useState<string | null>(null);
 
-  const roll = (avoid?: PickItem | null) => {
-    const pool = items.length > 1 && avoid ? items.filter((i) => i.id !== avoid.id || i.kind !== avoid.kind) : items;
+  const poolFor = (g: string | null) => (g ? items.filter((i) => i.genres?.includes(g)) : items);
+
+  const roll = (g: string | null, avoid?: PickItem | null) => {
+    const base = poolFor(g);
+    const pool = base.length > 1 && avoid ? base.filter((i) => i.id !== avoid.id || i.kind !== avoid.kind) : base;
     if (!pool.length) {
-      toast(`Nothing to pick from: your ${what} is empty with these filters`);
+      toast(`Nothing to pick from${g ? ` for ${g}` : ''}: your ${what} is empty with these filters`);
       return;
     }
     haptic();
+    setMood(g);
     setPick(pool[Math.floor(Math.random() * pool.length)]);
   };
 
   return (
     <>
-      <button className="icon-btn" onClick={() => roll()} aria-label="Pick something for me" title="Pick something for me">
+      <button className="icon-btn" onClick={() => roll(mood)} aria-label="Pick something for me" title="Pick something for me">
         <Icon name="dice" size={21} />
       </button>
-      {pick && <PickSheet item={pick} count={items.length} onAgain={() => roll(pick)} onClose={() => setPick(null)} />}
+      {pick && (
+        <PickSheet
+          item={pick}
+          count={poolFor(mood).length}
+          genres={genres}
+          mood={mood}
+          onMood={(g) => roll(g)}
+          onAgain={() => roll(mood, pick)}
+          onClose={() => setPick(null)}
+        />
+      )}
     </>
   );
 }
 
-function PickSheet({ item, count, onAgain, onClose }: { item: PickItem; count: number; onAgain: () => void; onClose: () => void }) {
+function PickSheet({
+  item,
+  count,
+  genres,
+  mood,
+  onMood,
+  onAgain,
+  onClose,
+}: {
+  item: PickItem;
+  count: number;
+  genres?: string[];
+  mood: string | null;
+  onMood: (g: string | null) => void;
+  onAgain: () => void;
+  onClose: () => void;
+}) {
   const rating = useStore((s) => s.ratings[ratingKey(item.kind === 'tv' ? 'show' : 'movie', item.id)]);
   useEffect(() => {
     const esc = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
@@ -61,6 +93,18 @@ function PickSheet({ item, count, onAgain, onClose }: { item: PickItem; count: n
         </div>
         <h2>{item.title}</h2>
         <div className="muted small">{[item.year, item.genres?.slice(0, 3).join(', ')].filter(Boolean).join(' · ')}</div>
+        {genres && genres.length > 0 && (
+          <div className="mood-chips">
+            <button className={`chip${!mood ? ' active' : ''}`} onClick={() => onMood(null)}>
+              Any mood
+            </button>
+            {genres.map((g) => (
+              <button key={g} className={`chip${mood === g ? ' active' : ''}`} onClick={() => onMood(g)}>
+                {g}
+              </button>
+            ))}
+          </div>
+        )}
         <div className="row">
           <button className="btn grow" onClick={onAgain} disabled={count < 2}>
             <Icon name="dice" size={18} /> Another

@@ -14,6 +14,7 @@ import { MoviePage } from './pages/MovieDetail';
 import { ProfilePage } from './pages/Profile';
 import { ImportPage } from './pages/Import';
 import { McuPage } from './pages/Mcu';
+import { DiscoverPage } from './pages/Discover';
 import { PersonPage } from './pages/Person';
 import { FixImportsPage } from './pages/FixImports';
 import { HistoryPage } from './pages/History';
@@ -22,7 +23,7 @@ import { DropImport } from './components/Backup';
 import { FolderSyncBar } from './components/FolderSync';
 import { initFolderSync } from './lib/folderSync';
 
-const TAB_ROUTES: RouteName[] = ['upnext', 'upcoming', 'shows', 'movies', 'mcu', 'profile'];
+const TAB_ROUTES: RouteName[] = ['upnext', 'upcoming', 'shows', 'movies', 'mcu', 'discover', 'profile'];
 
 /** Remember scroll position per tab, so going back to a list lands where you were. */
 function useScrollMemory(hash: string, isTab: boolean) {
@@ -85,9 +86,10 @@ export default function App() {
   const route = useRoute();
   const [hasKey, setHasKey] = useState(() => !!getApiKey());
   const isTab = TAB_ROUTES.includes(route.name);
-  // The MCU page lives under Shows/Movies, so keep that bottom tab highlighted while it's open.
+  // The MCU and Discover pages live under Shows/Movies, so keep that bottom tab highlighted while open.
   const mcuFrom = route.param === 'tv' || route.param === 'movie' ? route.param : undefined;
-  const activeTab = route.name === 'mcu' ? (mcuFrom === 'tv' ? 'shows' : 'movies') : route.name;
+  const activeTab =
+    route.name === 'mcu' || route.name === 'discover' ? (mcuFrom === 'tv' ? 'shows' : 'movies') : route.name;
   useScrollMemory(route.hash, isTab);
 
   useEffect(() => {
@@ -143,6 +145,9 @@ export default function App() {
       break;
     case 'mcu':
       page = <McuPage key={route.param} from={mcuFrom} />;
+      break;
+    case 'discover':
+      page = <DiscoverPage key={route.param} from={mcuFrom} />;
       break;
     case 'search':
       page = <SearchPage />;

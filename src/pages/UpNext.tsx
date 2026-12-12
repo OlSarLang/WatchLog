@@ -160,6 +160,38 @@ function AiringThisWeek({ items }: { items: AiringItem[] }) {
   );
 }
 
+interface ForgottenItem {
+  kind: 'tv' | 'movie';
+  id: number;
+  title: string;
+  posterPath: string | null;
+  addedAt: number;
+}
+
+function agoLabel(at: number): string {
+  const days = Math.floor((Date.now() - at) / DAY);
+  const months = Math.floor(days / 30);
+  return months < 12 ? `${months}mo ago` : `${Math.floor(months / 12)}y ago`;
+}
+
+/** Plan-to-watch shows and watchlist movies that have sat untouched for 60+ days, oldest first. */
+function Forgotten({ items }: { items: ForgottenItem[] }) {
+  if (!items.length) return null;
+  return (
+    <>
+      <h2 className="section">Haven't gotten to these</h2>
+      <div className="airing-strip">
+        {items.map((i) => (
+          <div key={`${i.kind}${i.id}`} className="airing-card" role="link" onClick={() => go(`/${i.kind === 'tv' ? 'show' : 'movie'}/${i.id}`)}>
+            <Poster path={i.posterPath} title={i.title} size="w92" />
+            <div className="muted small">{agoLabel(i.addedAt)}</div>
+          </div>
+        ))}
+      </div>
+    </>
+  );
+}
+
 function Section({ id, title, items }: { id: string; title?: string; items: Item[] }) {
   // Cards keep their place while you mark episodes (instead of jumping to the top as "most recent").
   // Finished shows still drop out; the order is refreshed next time you open Up Next.
@@ -182,6 +214,7 @@ export function UpNextPage() {
   const movies = useStore((s) => s.movies);
   const watched = useStore((s) => s.watched);
   const pickPool = useMemo(() => buildPickPool(shows, movies, watched), [shows, movies, watched]);
+  const pickGenres = useMemo(() => [...new Set(pickPool.flatMap((i) => i.genres ?? []))].sort(), [pickPool]);
 
   const airingThisWeek = useMemo(() => {
     const today = todayStr();
@@ -197,6 +230,19 @@ export function UpNextPage() {
     items.sort((a, b) => a.airDate.localeCompare(b.airDate));
     return items;
   }, [shows]);
+
+  const forgotten = useMemo(() => {
+    const cutoff = Date.now() - 60 * DAY;
+    const items: ForgottenItem[] = [];
+    for (const s of Object.values(shows)) {
+      if (s.status === 'plan' && s.addedAt < cutoff) items.push({ kind: 'tv', id: s.id, title: s.name, posterPath: s.posterPath, addedAt: s.addedAt });
+    }
+    for (const m of Object.values(movies)) {
+      if (m.status === 'watchlist' && m.addedAt < cutoff) items.push({ kind: 'movie', id: m.id, title: m.title, posterPath: m.posterPath, addedAt: m.addedAt });
+    }
+    items.sort((a, b) => a.addedAt - b.addedAt);
+    return items.slice(0, 15);
+  }, [shows, movies]);
 
   const { binge, started, notStarted } = useMemo(() => {
     const items: Item[] = [];
@@ -221,7 +267,7 @@ export function UpNextPage() {
   return (
     <>
       <PageHeader title="Up Next">
-        <RandomPickButton items={pickPool} what="shows & movies" />
+        <RandomPickButton items={pickPool} what="shows & movies" genres={pickGenres} />
         <RefreshButton />
         <button className="icon-btn" onClick={() => go('/history')} aria-label="Watch history" title="Watch history">
           <Icon name="clock" size={21} />
@@ -230,6 +276,7 @@ export function UpNextPage() {
       <PullToRefresh onRefresh={checkForEpisodes} />
       <BackupBanner />
       <AiringThisWeek items={airingThisWeek} />
+      <Forgotten items={forgotten} />
       {total === 0 ? (
         <Empty title={Object.keys(shows).length ? "You're all caught up" : 'Nothing here yet'}>
           <p>{Object.keys(shows).length ? 'New episodes of your shows will show up here.' : 'Search for a show to start tracking it.'}</p>
