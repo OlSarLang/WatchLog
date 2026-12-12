@@ -248,6 +248,9 @@ export function ProfilePage() {
                 <button className="btn block" onClick={() => go('/import/letterboxd')}>
                   Import movies from Letterboxd
                 </button>
+                <button className="btn block" onClick={() => go('/import/imdb')}>
+                  Import ratings/watchlist from IMDb
+                </button>
                 {toFix > 0 && (
                   <button className="btn block fix-btn" onClick={() => go('/fix')}>
                     Fix unmatched imports <span className="tab-count">{toFix}</span>

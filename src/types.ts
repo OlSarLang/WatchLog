@@ -34,6 +34,8 @@ export interface TrackedShow {
   genres?: string[];
   fetchedAt: number;
   providers?: TitleProviders;
+  /** Count season 0 (specials) toward progress, Up Next and earlier-unwatched prompts. Off by default. */
+  includeSpecials?: boolean;
 }
 
 export interface TrackedMovie {

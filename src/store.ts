@@ -16,6 +16,7 @@ interface State extends AppData {
   /** Insert or refresh shows. Existing shows keep their status and added date. */
   saveShows: (shows: TrackedShow[]) => void;
   setShowStatus: (id: number, status: ShowStatus) => void;
+  setIncludeSpecials: (id: number, on: boolean) => void;
   removeShow: (id: number) => void;
   setWatched: (showId: number, eps: Ep[], watched: boolean) => void;
   /** Change when an already-watched episode was watched. */
@@ -154,6 +155,9 @@ export const useStore = create<State>()(
 
       setShowStatus: (id, status) =>
         set((s) => (s.shows[id] ? { shows: { ...s.shows, [id]: { ...s.shows[id], status } } } : {})),
+
+      setIncludeSpecials: (id, on) =>
+        set((s) => (s.shows[id] ? { shows: { ...s.shows, [id]: { ...s.shows[id], includeSpecials: on } } } : {})),
 
       removeShow: (id) =>
         set((s) => {

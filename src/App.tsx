@@ -148,7 +148,12 @@ export default function App() {
       page = <SearchPage />;
       break;
     case 'import':
-      page = <ImportPage key={route.param} source={route.param === 'trakt' || route.param === 'letterboxd' ? route.param : 'tvtime'} />;
+      page = (
+        <ImportPage
+          key={route.param}
+          source={route.param === 'trakt' || route.param === 'letterboxd' || route.param === 'imdb' ? route.param : 'tvtime'}
+        />
+      );
       break;
     case 'show':
       page = <ShowPage key={route.id} id={route.id!} />;

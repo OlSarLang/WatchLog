@@ -194,6 +194,11 @@ export async function searchMovie(query: string, year?: number) {
 export async function findByTvdb(tvdbId: number) {
   return (await tmdb<{ tv_results: TmdbSearchItem[] }>(`/find/${tvdbId}`, { external_source: 'tvdb_id' })).tv_results;
 }
+export async function findByImdb(imdbId: string) {
+  return tmdb<{ movie_results: TmdbSearchItem[]; tv_results: TmdbSearchItem[] }>(`/find/${imdbId}`, {
+    external_source: 'imdb_id',
+  });
+}
 
 const epRef = (e?: TmdbEpisode | null): EpisodeRef | null =>
   e ? { season: e.season_number, episode: e.episode_number, name: e.name, airDate: e.air_date } : null;

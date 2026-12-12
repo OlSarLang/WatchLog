@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { parseTvTime, readFiles, runImport, type ImportOutcome, type ParseResult } from '../lib/tvtime';
 import { parseTrakt } from '../lib/trakt';
 import { parseLetterboxd } from '../lib/letterboxd';
+import { parseImdb } from '../lib/imdb';
 import { back, go } from '../lib/router';
 import { errMsg, plural } from '../lib/util';
 import { Icon, ProgressBar, Spinner } from '../components/ui';
@@ -56,6 +57,35 @@ const SOURCES = {
             letterboxd.com → Settings → Data
           </a>{' '}
           (Export your data).
+        </p>
+      </>
+    ),
+  },
+  imdb: {
+    name: 'IMDb',
+    accept: '.csv',
+    parse: parseImdb,
+    help: (
+      <>
+        <p>
+          Choose your <b>ratings.csv</b> and/or <b>WATCHLIST.csv</b> (you can pick both at once). Rated movies and TV
+          series are matched exactly by their IMDb id and imported with your star rating; watchlist titles are added as
+          "Plan to watch".
+        </p>
+        <p className="muted small">
+          Individually rated episodes aren't imported one by one — IMDb's export doesn't include season/episode numbers,
+          so rate the show itself instead.
+        </p>
+        <p className="muted small">
+          Download your ratings from{' '}
+          <a className="link" href="https://www.imdb.com/list/ratings/" target="_blank" rel="noreferrer">
+            imdb.com/list/ratings
+          </a>{' '}
+          and your watchlist from{' '}
+          <a className="link" href="https://www.imdb.com/list/watchlist" target="_blank" rel="noreferrer">
+            imdb.com/list/watchlist
+          </a>{' '}
+          (the ⋯ menu → Export).
         </p>
       </>
     ),

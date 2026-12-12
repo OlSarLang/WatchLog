@@ -15,7 +15,11 @@ export function isAired(show: TrackedShow, season: number, episode: number) {
   return season < last.season || (season === last.season && episode <= last.episode);
 }
 
-/** All aired regular-season episodes in order (specials excluded). */
+/**
+ * All aired episodes in order. Specials (season 0) are excluded by default; with
+ * `includeSpecials` on, they're appended after the regular seasons, since TMDB gives us no
+ * reliable air-date ordering for them against the rest of the show.
+ */
 export function* airedEpisodes(show: TrackedShow): Generator<Ep> {
   for (const s of show.seasons) {
     if (s.season === 0) continue;
@@ -23,6 +27,10 @@ export function* airedEpisodes(show: TrackedShow): Generator<Ep> {
       if (!isAired(show, s.season, e)) return;
       yield { season: s.season, episode: e };
     }
+  }
+  if (show.includeSpecials) {
+    const specials = show.seasons.find((s) => s.season === 0);
+    for (let e = 1; e <= (specials?.episodeCount ?? 0); e++) yield { season: 0, episode: e };
   }
 }
 

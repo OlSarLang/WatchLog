@@ -291,6 +291,16 @@ function SeasonRow({
       <EarlierPrompt anchor={`season:${season.season}`} {...promptProps} />
       {open && (
         <div className="episodes">
+          {canRate && season.season === 0 && (
+            <label className="row between specials-setting">
+              <span className="muted small">Count specials toward progress and Up Next</span>
+              <input
+                type="checkbox"
+                checked={!!show.includeSpecials}
+                onChange={(e) => useStore.getState().setIncludeSpecials(show.id, e.target.checked)}
+              />
+            </label>
+          )}
           {canRate && (
             <div className="season-rating">
               <RatingPanel ratingKey={sKey} title={`Rate ${label}`} compact />

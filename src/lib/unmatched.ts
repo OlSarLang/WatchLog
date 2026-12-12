@@ -50,6 +50,8 @@ interface ImportShowLike {
   tvdbId?: number;
   archived: boolean;
   episodes: Map<string, number | undefined>;
+  rating?: number;
+  ratedAt?: number;
 }
 interface ImportMovieLike {
   name: string;
@@ -69,6 +71,8 @@ export const fromShow = (s: ImportShowLike, source: string): UnmatchedItem => ({
   tvdbId: s.tvdbId,
   episodes: [...s.episodes],
   archived: s.archived,
+  rating: s.rating,
+  ratedAt: s.ratedAt,
   addedAt: Date.now(),
 });
 
@@ -136,11 +140,17 @@ export function describeItem(i: UnmatchedItem) {
       })
       .filter((x) => x.s > 0)
       .sort((a, b) => a.s - b.s || a.e - b.e);
-    if (!eps.length) return i.archived ? 'Followed, then archived · no episodes watched' : 'Followed · no episodes watched';
+    const ratingNote = i.rating ? ` · ★ ${i.rating}` : '';
+    if (!eps.length) {
+      return (i.archived ? 'Followed, then archived · no episodes watched' : 'Followed · no episodes watched') + ratingNote;
+    }
     const code = (x: { s: number; e: number }) => `S${String(x.s).padStart(2, '0')}E${String(x.e).padStart(2, '0')}`;
     const last = Math.max(...eps.map((x) => x.t ?? 0));
     const range = eps.length > 1 ? `${code(eps[0])} → ${code(eps[eps.length - 1])}` : code(eps[0]);
-    return `${eps.length} episode${eps.length === 1 ? '' : 's'} watched (${range})${last > 1 ? ` · last ${new Date(last).toLocaleDateString()}` : ''}`;
+    return (
+      `${eps.length} episode${eps.length === 1 ? '' : 's'} watched (${range})${last > 1 ? ` · last ${new Date(last).toLocaleDateString()}` : ''}` +
+      ratingNote
+    );
   }
   const parts = [
     i.watched ? `Watched${i.watchedAt ? ` ${new Date(i.watchedAt).toLocaleDateString()}` : ''}` : 'On your watchlist',
@@ -164,6 +174,7 @@ export async function linkItem(item: UnmatchedItem, tmdbId: number) {
     show.status = importStatus(show, w, !!item.archived);
     data.shows[show.id] = show;
     if (Object.keys(w).length) data.watched[show.id] = w;
+    if (item.rating) data.ratings[ratingKey('show', show.id)] = { stars: item.rating, at: item.ratedAt ?? Date.now() };
     title = show.name;
   } else {
     const d = await getMovie(tmdbId);

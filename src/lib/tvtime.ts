@@ -13,6 +13,7 @@ import type { AppData, ShowStatus } from '../types';
 import { epKey } from './episodes';
 import { fromMovie, fromShow, importStatus, itemId, useUnmatched, type UnmatchedItem } from './unmatched';
 import {
+  findByImdb,
   findByTvdb,
   getMovie,
   getShow,
@@ -30,19 +31,26 @@ export interface ImportShow {
   name: string;
   tmdbId?: number;
   tvdbId?: number;
+  /** IMDb id (e.g. "tt0944947"), resolved to TMDB via /find. */
+  imdbId?: string;
   year?: number;
   followed: boolean;
   archived: boolean;
   episodes: Map<string, number | undefined>;
+  /** Whole-series star rating from the source (IMDb), 0.5–5. */
+  rating?: number;
+  ratedAt?: number;
 }
 
 export interface ImportMovie {
   name: string;
   tmdbId?: number;
+  /** IMDb id (e.g. "tt0111161"), resolved to TMDB via /find. */
+  imdbId?: string;
   year?: number;
   watched: boolean;
   watchedAt?: number;
-  /** Star rating from the source (Letterboxd), 0.5–5. */
+  /** Star rating from the source (Letterboxd, IMDb), 0.5–5. */
   rating?: number;
   ratedAt?: number;
 }
@@ -305,6 +313,14 @@ export async function runImport(
         /* fall back to name search */
       }
     }
+    if (s.imdbId) {
+      try {
+        const hit = (await findByImdb(s.imdbId)).tv_results[0];
+        if (hit) return hit;
+      } catch {
+        /* fall back to name search */
+      }
+    }
     if (!s.name) return undefined;
     let r = await searchTv(s.name, s.year);
     if (!r.length && s.year) r = await searchTv(s.name);
@@ -331,6 +347,7 @@ export async function runImport(
         const w = (data.watched[d.id] ??= {});
         // Unknown watch dates get timestamp 1 so the episode still counts as watched.
         for (const [k, t] of s.episodes) w[k] = Math.min(w[k] ?? Infinity, t ?? 1);
+        if (s.rating) data.ratings[ratingKey('show', d.id)] = { stars: s.rating, at: s.ratedAt ?? Date.now() };
         const m = meta.get(d.id) ?? { archived: false };
         m.archived ||= s.archived;
         meta.set(d.id, m);
@@ -347,6 +364,13 @@ export async function runImport(
     parsed.movies.map(async (m) => {
       try {
         let movieId = m.tmdbId;
+        if (!movieId && m.imdbId) {
+          try {
+            movieId = (await findByImdb(m.imdbId)).movie_results[0]?.id;
+          } catch {
+            /* fall back to name search */
+          }
+        }
         if (!movieId) {
           let r = await searchMovie(m.name, m.year);
           if (!r.length && m.year) r = await searchMovie(m.name);

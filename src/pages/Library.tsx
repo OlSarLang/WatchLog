@@ -9,12 +9,17 @@ import { RandomPickButton, type PickItem } from '../components/RandomPick';
 import { useStableList } from '../lib/stableList';
 import { compareBy, matchesSearch, SORT_IDS, useSessionText, useStoredChoice, type SortId } from '../lib/library';
 import { activeFilterCount, matchesFilters, NO_FILTERS, useFilters, useSessionFlag } from '../lib/filters';
-import type { MovieStatus, ShowStatus } from '../types';
+import type { MovieStatus, Rating, ShowStatus, TrackedMovie, TrackedShow } from '../types';
 import { lastWatchedAt, progress } from '../lib/episodes';
-import { parseLocalDate, todayStr } from '../lib/util';
-import { Empty, McuButton, PageHeader, Poster, ProgressBar, Tabs } from '../components/ui';
+import { parseLocalDate, plural, todayStr } from '../lib/util';
+import { Empty, Icon, McuButton, PageHeader, Poster, ProgressBar, Tabs } from '../components/ui';
 import { ServiceBadge } from '../components/ServiceBadge';
 import { getMyServices, myProvider, useProviderMap } from '../lib/services';
+import { toast } from '../lib/toast';
+import { useSelection, type Selection } from '../lib/selection';
+import { useLongPress } from '../lib/longPress';
+import { BulkListSheet, BulkStatusSheet, SelectionBar } from '../components/BulkActions';
+import type { Provider } from '../lib/watch';
 
 export const SHOW_STATUS_LABELS: Record<ShowStatus, string> = {
   watching: 'Watching',
@@ -60,6 +65,7 @@ const EMPTY_TEXT: Record<ShowTab, string> = {
   dropped: "Shows you've stopped watching show up here.",
 };
 const MOVIE_TABS = ['watchlist', 'watched'] as const;
+const MOVIE_STATUS_LABELS: Record<MovieStatus, string> = { watchlist: 'Watchlist', watched: 'Watched' };
 
 const uniqueGenres = (items: { genres?: string[] }[]) => [...new Set(items.flatMap((i) => i.genres ?? []))].sort();
 
@@ -101,6 +107,121 @@ function useListFilter(storageKey: string) {
   return [list || unlisted ? listId : '', setListId, inFilter] as const;
 }
 
+/** Header button that starts selection mode; hidden once it's already on (the bar has its own Cancel). */
+function SelectButton({ selection, label }: { selection: Selection; label: string }) {
+  if (selection.active) return null;
+  return (
+    <button className="icon-btn" aria-label={label} title={label} onClick={() => selection.enter()}>
+      <Icon name="check" size={20} />
+    </button>
+  );
+}
+
+function ShowTile({
+  s,
+  p,
+  tab,
+  nextDate,
+  rating,
+  provider,
+  selection,
+}: {
+  s: TrackedShow;
+  p: ReturnType<typeof progress>;
+  tab: ShowTab;
+  nextDate?: string;
+  rating?: Rating;
+  provider?: Provider;
+  selection: Selection;
+}) {
+  const picked = selection.active && selection.ids.has(s.id);
+  const longPress = useLongPress(() => (selection.active ? selection.toggle(s.id) : selection.enter(s.id)));
+  return (
+    <a
+      className={`tile${picked ? ' picked' : ''}`}
+      href={`#/show/${s.id}`}
+      {...longPress}
+      onClick={(e) => {
+        if (selection.active) {
+          e.preventDefault();
+          selection.toggle(s.id);
+        }
+      }}
+    >
+      <Poster
+        path={s.posterPath}
+        title={s.name}
+        badge={
+          <>
+            <RatingBadge rating={rating} />
+            <ServiceBadge provider={provider} />
+            {selection.active ? (
+              <span className={`quick-watch select-mark${picked ? ' on' : ''}`} aria-hidden>
+                {picked && <Icon name="check" size={18} />}
+              </span>
+            ) : (
+              <QuickWatchButton kind="tv" id={s.id} title={s.name} />
+            )}
+          </>
+        }
+      />
+      <ProgressBar value={p.seen} max={p.aired} tone={barTone(s.status)} />
+      <div className="tile-title">{s.name}</div>
+      <div className="muted small">
+        {tab === 'caughtup' ? (nextDate ? `New ep ${shortDate(nextDate)}` : 'No date yet') : `${p.seen}/${p.aired} episodes`}
+      </div>
+    </a>
+  );
+}
+
+function MovieTile({
+  m,
+  rating,
+  provider,
+  selection,
+}: {
+  m: TrackedMovie;
+  rating?: Rating;
+  provider?: Provider;
+  selection: Selection;
+}) {
+  const picked = selection.active && selection.ids.has(m.id);
+  const longPress = useLongPress(() => (selection.active ? selection.toggle(m.id) : selection.enter(m.id)));
+  return (
+    <a
+      className={`tile${picked ? ' picked' : ''}`}
+      href={`#/movie/${m.id}`}
+      {...longPress}
+      onClick={(e) => {
+        if (selection.active) {
+          e.preventDefault();
+          selection.toggle(m.id);
+        }
+      }}
+    >
+      <Poster
+        path={m.posterPath}
+        title={m.title}
+        badge={
+          <>
+            <RatingBadge rating={rating} />
+            <ServiceBadge provider={provider} />
+            {selection.active ? (
+              <span className={`quick-watch select-mark${picked ? ' on' : ''}`} aria-hidden>
+                {picked && <Icon name="check" size={18} />}
+              </span>
+            ) : (
+              <QuickWatchButton kind="movie" id={m.id} title={m.title} />
+            )}
+          </>
+        }
+      />
+      <div className="tile-title">{m.title}</div>
+      <div className="muted small">{m.year ?? ''}</div>
+    </a>
+  );
+}
+
 export function ShowsPage() {
   const shows = useStore((s) => s.shows);
   const watched = useStore((s) => s.watched);
@@ -115,6 +236,8 @@ export function ShowsPage() {
   const genres = useMemo(() => uniqueGenres(Object.values(shows)), [shows]);
   const providerMap = useProviderMap();
   const myServices = getMyServices();
+  const selection = useSelection();
+  const [sheet, setSheet] = useState<'list' | 'status' | null>(null);
 
   const all = useMemo(() => {
     const today = todayStr();
@@ -181,6 +304,7 @@ export function ShowsPage() {
     <>
       <PageHeader title="Shows">
         <McuButton kind="tv" />
+        <SelectButton selection={selection} label="Select shows" />
         <FilterButton filters={filters} open={filtersOpen} onToggle={() => setFiltersOpen(!filtersOpen)} />
       </PageHeader>
       <Tabs
@@ -204,26 +328,47 @@ export function ShowsPage() {
       ) : (
         <div className="grid">
           {list.map(({ s, p, tab, nextDate }) => (
-            <a className="tile" key={s.id} href={`#/show/${s.id}`}>
-              <Poster
-                path={s.posterPath}
-                title={s.name}
-                badge={
-                  <>
-                    <RatingBadge rating={ratings[ratingKey('show', s.id)]} />
-                    <ServiceBadge provider={myProvider(s.providers?.ids, myServices, providerMap)} />
-                    <QuickWatchButton kind="tv" id={s.id} title={s.name} />
-                  </>
-                }
-              />
-              <ProgressBar value={p.seen} max={p.aired} tone={barTone(s.status)} />
-              <div className="tile-title">{s.name}</div>
-              <div className="muted small">
-                {tab === 'caughtup' ? (nextDate ? `New ep ${shortDate(nextDate)}` : 'No date yet') : `${p.seen}/${p.aired} episodes`}
-              </div>
-            </a>
+            <ShowTile
+              key={s.id}
+              s={s}
+              p={p}
+              tab={tab}
+              nextDate={nextDate}
+              rating={ratings[ratingKey('show', s.id)]}
+              provider={myProvider(s.providers?.ids, myServices, providerMap)}
+              selection={selection}
+            />
           ))}
         </div>
+      )}
+
+      <SelectionBar
+        selection={selection}
+        visibleIds={list.map(({ s }) => s.id)}
+        onList={() => setSheet('list')}
+        onStatus={() => setSheet('status')}
+        onRemove={() => {
+          const n = selection.ids.size;
+          if (!confirm(`Remove ${plural(n, 'show')} and their watch history?`)) return;
+          const { removeShow } = useStore.getState();
+          for (const id of selection.ids) removeShow(id);
+          toast(`Removed ${plural(n, 'show')}`);
+          selection.exit();
+        }}
+      />
+      {sheet === 'list' && (
+        <BulkListSheet items={[...selection.ids].map((id) => ratingKey('show', id))} onClose={() => setSheet(null)} />
+      )}
+      {sheet === 'status' && (
+        <BulkStatusSheet
+          options={(Object.keys(SHOW_STATUS_LABELS) as ShowStatus[]).map((id) => ({ id, label: SHOW_STATUS_LABELS[id] }))}
+          onPick={(status) => {
+            const { setShowStatus } = useStore.getState();
+            for (const id of selection.ids) setShowStatus(id, status);
+            toast(`Set ${plural(selection.ids.size, 'show')} to ${SHOW_STATUS_LABELS[status]}`);
+          }}
+          onClose={() => setSheet(null)}
+        />
       )}
     </>
   );
@@ -242,6 +387,8 @@ export function MoviesPage() {
   const genres = useMemo(() => uniqueGenres(Object.values(movies)), [movies]);
   const providerMap = useProviderMap();
   const myServices = getMyServices();
+  const selection = useSelection();
+  const [sheet, setSheet] = useState<'list' | 'status' | null>(null);
 
   const { watchlist, watched, total, shown } = useMemo(() => {
     const all = Object.values(movies);
@@ -293,6 +440,7 @@ export function MoviesPage() {
       <PageHeader title="Movies">
         <McuButton kind="movie" />
         <RandomPickButton items={pickable} what="watchlist" />
+        <SelectButton selection={selection} label="Select movies" />
         <FilterButton filters={filters} open={filtersOpen} onToggle={() => setFiltersOpen(!filtersOpen)} />
       </PageHeader>
       <Tabs
@@ -317,23 +465,44 @@ export function MoviesPage() {
       ) : (
         <div className="grid">
           {list.map((m) => (
-            <a className="tile" key={m.id} href={`#/movie/${m.id}`}>
-              <Poster
-                path={m.posterPath}
-                title={m.title}
-                badge={
-                  <>
-                    <RatingBadge rating={ratings[ratingKey('movie', m.id)]} />
-                    <ServiceBadge provider={myProvider(m.providers?.ids, myServices, providerMap)} />
-                    <QuickWatchButton kind="movie" id={m.id} title={m.title} />
-                  </>
-                }
-              />
-              <div className="tile-title">{m.title}</div>
-              <div className="muted small">{m.year ?? ''}</div>
-            </a>
+            <MovieTile
+              key={m.id}
+              m={m}
+              rating={ratings[ratingKey('movie', m.id)]}
+              provider={myProvider(m.providers?.ids, myServices, providerMap)}
+              selection={selection}
+            />
           ))}
         </div>
+      )}
+
+      <SelectionBar
+        selection={selection}
+        visibleIds={list.map((m) => m.id)}
+        onList={() => setSheet('list')}
+        onStatus={() => setSheet('status')}
+        onRemove={() => {
+          const n = selection.ids.size;
+          if (!confirm(`Remove ${plural(n, 'movie')}?`)) return;
+          const { removeMovie } = useStore.getState();
+          for (const id of selection.ids) removeMovie(id);
+          toast(`Removed ${plural(n, 'movie')}`);
+          selection.exit();
+        }}
+      />
+      {sheet === 'list' && (
+        <BulkListSheet items={[...selection.ids].map((id) => ratingKey('movie', id))} onClose={() => setSheet(null)} />
+      )}
+      {sheet === 'status' && (
+        <BulkStatusSheet
+          options={(Object.keys(MOVIE_STATUS_LABELS) as MovieStatus[]).map((id) => ({ id, label: MOVIE_STATUS_LABELS[id] }))}
+          onPick={(status) => {
+            const { setMovieStatus } = useStore.getState();
+            for (const id of selection.ids) setMovieStatus(id, status);
+            toast(`Set ${plural(selection.ids.size, 'movie')} to ${MOVIE_STATUS_LABELS[status]}`);
+          }}
+          onClose={() => setSheet(null)}
+        />
       )}
     </>
   );
