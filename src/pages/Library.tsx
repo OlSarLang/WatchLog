@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { ratingKey, useStore } from '../store';
 import { RatingBadge } from '../components/rating';
 import { QuickWatchButton } from '../components/QuickWatch';
-import { FilterButton, FilterPanel } from '../components/filters';
+import { FilterPanel } from '../components/filters';
 import { ListChips, UNLISTED } from '../components/Lists';
 import { LibraryToolbar } from '../components/LibraryToolbar';
 import { RandomPickButton, type PickItem } from '../components/RandomPick';
@@ -12,7 +12,8 @@ import { activeFilterCount, matchesFilters, NO_FILTERS, useFilters, useSessionFl
 import type { MovieStatus, Rating, ShowStatus, TrackedMovie, TrackedShow } from '../types';
 import { lastWatchedAt, progress } from '../lib/episodes';
 import { parseLocalDate, plural, todayStr } from '../lib/util';
-import { DiscoverButton, Empty, Icon, McuButton, PageHeader, Poster, ProgressBar, Tabs } from '../components/ui';
+import { Empty, Icon, McuButton, PageHeader, Poster, ProgressBar, Tabs } from '../components/ui';
+import { DiscoverGrid } from './Discover';
 import { ServiceBadge } from '../components/ServiceBadge';
 import { getMyServices, myProvider, useProviderMap } from '../lib/services';
 import { toast } from '../lib/toast';
@@ -47,15 +48,16 @@ function useSessionState<T extends string>(key: string, allowed: readonly T[]) {
  * Shows-tab categories. "Caught up" isn't a stored status: it's a Watching show where every aired
  * episode has been seen. It moves back to Watching by itself when a new episode airs.
  */
-type ShowTab = ShowStatus | 'caughtup';
-const SHOW_TABS: readonly ShowTab[] = ['watching', 'caughtup', 'plan', 'finished', 'dropped'];
-// Short labels so all five tabs fit across a phone screen.
+type ShowTab = ShowStatus | 'caughtup' | 'discover';
+const SHOW_TABS: readonly ShowTab[] = ['watching', 'caughtup', 'plan', 'finished', 'dropped', 'discover'];
+// Short labels so all six tabs fit across a phone screen.
 const SHOW_TAB_LABELS: Record<ShowTab, string> = {
   watching: 'Watching',
   caughtup: 'Caught up',
   plan: 'Planned',
   finished: 'Finished',
   dropped: 'Dropped',
+  discover: 'New',
 };
 const EMPTY_TEXT: Record<ShowTab, string> = {
   watching: 'Shows with unwatched episodes show up here.',
@@ -63,8 +65,11 @@ const EMPTY_TEXT: Record<ShowTab, string> = {
   plan: 'Shows you want to watch later show up here.',
   finished: 'Ended shows you watched all of show up here.',
   dropped: "Shows you've stopped watching show up here.",
+  discover: '',
 };
-const MOVIE_TABS = ['watchlist', 'watched'] as const;
+const MOVIE_STATUS_TABS = ['watchlist', 'watched'] as const;
+type MovieTab = MovieStatus | 'discover';
+const MOVIE_TABS: readonly MovieTab[] = [...MOVIE_STATUS_TABS, 'discover'];
 const MOVIE_STATUS_LABELS: Record<MovieStatus, string> = { watchlist: 'Watchlist', watched: 'Watched' };
 
 const uniqueGenres = (items: { genres?: string[] }[]) => [...new Set(items.flatMap((i) => i.genres ?? []))].sort();
@@ -107,12 +112,21 @@ function useListFilter(storageKey: string) {
   return [list || unlisted ? listId : '', setListId, inFilter] as const;
 }
 
-/** Header button that starts selection mode; hidden once it's already on (the bar has its own Cancel). */
-function SelectButton({ selection, label }: { selection: Selection; label: string }) {
-  if (selection.active) return null;
+/** Small checkbox on a tile's poster: tap to start selecting (picking this one), or to toggle it once active. */
+function SelectToggle({ id, title, selection }: { id: number; title: string; selection: Selection }) {
+  const picked = selection.active && selection.ids.has(id);
   return (
-    <button className="icon-btn" aria-label={label} title={label} onClick={() => selection.enter()}>
-      <Icon name="check" size={20} />
+    <button
+      className={`select-toggle${picked ? ' on' : ''}`}
+      aria-label={picked ? `Deselect ${title}` : `Select ${title}`}
+      onClick={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (selection.active) selection.toggle(id);
+        else selection.enter(id);
+      }}
+    >
+      <Icon name="check" size={14} />
     </button>
   );
 }
@@ -155,6 +169,7 @@ function ShowTile({
           <>
             <RatingBadge rating={rating} />
             <ServiceBadge provider={provider} />
+            <SelectToggle id={s.id} title={s.name} selection={selection} />
             {selection.active ? (
               <span className={`quick-watch select-mark${picked ? ' on' : ''}`} aria-hidden>
                 {picked && <Icon name="check" size={18} />}
@@ -206,6 +221,7 @@ function MovieTile({
           <>
             <RatingBadge rating={rating} />
             <ServiceBadge provider={provider} />
+            <SelectToggle id={m.id} title={m.title} selection={selection} />
             {selection.active ? (
               <span className={`quick-watch select-mark${picked ? ' on' : ''}`} aria-hidden>
                 {picked && <Icon name="check" size={18} />}
@@ -304,43 +320,55 @@ export function ShowsPage() {
     <>
       <PageHeader title="Shows">
         <McuButton kind="tv" />
-        <DiscoverButton kind="tv" />
-        <SelectButton selection={selection} label="Select shows" />
-        <FilterButton filters={filters} open={filtersOpen} onToggle={() => setFiltersOpen(!filtersOpen)} />
       </PageHeader>
       <Tabs
         value={filter}
         onChange={setFilter}
-        tabs={SHOW_TABS.map((id) => ({ id, label: SHOW_TAB_LABELS[id], count: counts[id] ?? 0 }))}
+        tabs={SHOW_TABS.map((id) => ({ id, label: SHOW_TAB_LABELS[id], count: id === 'discover' ? undefined : counts[id] ?? 0 }))}
       />
-      <LibraryToolbar query={query} onQuery={setQuery} sort={sort} onSort={setSort} placeholder="Search your shows" />
-      <ListChips kind="show" value={listId} onChange={setListId} />
-      {filtersOpen && (
-        <FilterPanel filters={filters} onChange={setFilters} genres={genres} shown={filtered.length} total={all.length} />
-      )}
-      {list.length === 0 ? (
-        narrowed ? (
-          <NoMatches onClear={clearAll} />
-        ) : (
-          <Empty title={`No ${SHOW_TAB_LABELS[filter].toLowerCase()} shows`}>
-            <p>{EMPTY_TEXT[filter]}</p>
-          </Empty>
-        )
+      {filter === 'discover' ? (
+        <DiscoverGrid kind="tv" />
       ) : (
-        <div className="grid">
-          {list.map(({ s, p, tab, nextDate }) => (
-            <ShowTile
-              key={s.id}
-              s={s}
-              p={p}
-              tab={tab}
-              nextDate={nextDate}
-              rating={ratings[ratingKey('show', s.id)]}
-              provider={myProvider(s.providers?.ids, myServices, providerMap)}
-              selection={selection}
-            />
-          ))}
-        </div>
+        <>
+          <LibraryToolbar
+            query={query}
+            onQuery={setQuery}
+            sort={sort}
+            onSort={setSort}
+            placeholder="Search your shows"
+            filters={filters}
+            filtersOpen={filtersOpen}
+            onToggleFilters={() => setFiltersOpen(!filtersOpen)}
+          />
+          <ListChips kind="show" value={listId} onChange={setListId} />
+          {filtersOpen && (
+            <FilterPanel filters={filters} onChange={setFilters} genres={genres} shown={filtered.length} total={all.length} />
+          )}
+          {list.length === 0 ? (
+            narrowed ? (
+              <NoMatches onClear={clearAll} />
+            ) : (
+              <Empty title={`No ${SHOW_TAB_LABELS[filter].toLowerCase()} shows`}>
+                <p>{EMPTY_TEXT[filter]}</p>
+              </Empty>
+            )
+          ) : (
+            <div className="grid">
+              {list.map(({ s, p, tab, nextDate }) => (
+                <ShowTile
+                  key={s.id}
+                  s={s}
+                  p={p}
+                  tab={tab}
+                  nextDate={nextDate}
+                  rating={ratings[ratingKey('show', s.id)]}
+                  provider={myProvider(s.providers?.ids, myServices, providerMap)}
+                  selection={selection}
+                />
+              ))}
+            </div>
+          )}
+        </>
       )}
 
       <SelectionBar
@@ -379,7 +407,7 @@ export function MoviesPage() {
   const movies = useStore((s) => s.movies);
   const ratings = useStore((s) => s.ratings);
   const notes = useStore((s) => s.notes);
-  const [tab, setTab] = useSessionState<MovieStatus>('moviesTab', MOVIE_TABS);
+  const [tab, setTab] = useSessionState<MovieTab>('moviesTab', MOVIE_TABS);
   const [filters, setFilters] = useFilters('moviesFilters');
   const [filtersOpen, setFiltersOpen] = useSessionFlag('moviesFiltersOpen');
   const [query, setQuery] = useSessionText('moviesSearch');
@@ -440,10 +468,7 @@ export function MoviesPage() {
     <>
       <PageHeader title="Movies">
         <McuButton kind="movie" />
-        <DiscoverButton kind="movie" />
         <RandomPickButton items={pickable} what="watchlist" />
-        <SelectButton selection={selection} label="Select movies" />
-        <FilterButton filters={filters} open={filtersOpen} onToggle={() => setFiltersOpen(!filtersOpen)} />
       </PageHeader>
       <Tabs
         value={tab}
@@ -451,31 +476,47 @@ export function MoviesPage() {
         tabs={[
           { id: 'watchlist', label: 'Watchlist', count: watchlist.length },
           { id: 'watched', label: 'Watched', count: watched.length },
+          { id: 'discover', label: 'New' },
         ]}
       />
-      <LibraryToolbar query={query} onQuery={setQuery} sort={sort} onSort={setSort} placeholder="Search your movies" />
-      <ListChips kind="movie" value={listId} onChange={setListId} />
-      {filtersOpen && <FilterPanel filters={filters} onChange={setFilters} genres={genres} shown={shown} total={total} />}
-      {list.length === 0 ? (
-        narrowed ? (
-          <NoMatches onClear={clearAll} />
-        ) : (
-          <Empty title={tab === 'watchlist' ? 'Your watchlist is empty' : 'No watched movies yet'}>
-            <p>Use search to find movies.</p>
-          </Empty>
-        )
+      {tab === 'discover' ? (
+        <DiscoverGrid kind="movie" />
       ) : (
-        <div className="grid">
-          {list.map((m) => (
-            <MovieTile
-              key={m.id}
-              m={m}
-              rating={ratings[ratingKey('movie', m.id)]}
-              provider={myProvider(m.providers?.ids, myServices, providerMap)}
-              selection={selection}
-            />
-          ))}
-        </div>
+        <>
+          <LibraryToolbar
+            query={query}
+            onQuery={setQuery}
+            sort={sort}
+            onSort={setSort}
+            placeholder="Search your movies"
+            filters={filters}
+            filtersOpen={filtersOpen}
+            onToggleFilters={() => setFiltersOpen(!filtersOpen)}
+          />
+          <ListChips kind="movie" value={listId} onChange={setListId} />
+          {filtersOpen && <FilterPanel filters={filters} onChange={setFilters} genres={genres} shown={shown} total={total} />}
+          {list.length === 0 ? (
+            narrowed ? (
+              <NoMatches onClear={clearAll} />
+            ) : (
+              <Empty title={tab === 'watchlist' ? 'Your watchlist is empty' : 'No watched movies yet'}>
+                <p>Use search to find movies.</p>
+              </Empty>
+            )
+          ) : (
+            <div className="grid">
+              {list.map((m) => (
+                <MovieTile
+                  key={m.id}
+                  m={m}
+                  rating={ratings[ratingKey('movie', m.id)]}
+                  provider={myProvider(m.providers?.ids, myServices, providerMap)}
+                  selection={selection}
+                />
+              ))}
+            </div>
+          )}
+        </>
       )}
 
       <SelectionBar

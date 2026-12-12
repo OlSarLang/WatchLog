@@ -2,11 +2,9 @@ import { useEffect, useState } from 'react';
 
 export type RouteName =
   | 'upnext'
-  | 'upcoming'
   | 'shows'
   | 'movies'
   | 'mcu'
-  | 'discover'
   | 'profile'
   | 'search'
   | 'import'
@@ -23,7 +21,7 @@ export interface Route {
   hash: string;
 }
 
-const SIMPLE: RouteName[] = ['upcoming', 'shows', 'movies', 'mcu', 'discover', 'profile', 'search', 'import', 'fix', 'history', 'sync'];
+const SIMPLE: RouteName[] = ['shows', 'movies', 'mcu', 'profile', 'search', 'import', 'fix', 'history', 'sync'];
 
 export function parseHash(hash: string): Route {
   const [a = '', b] = hash.replace(/^#\/?/, '').split('/');

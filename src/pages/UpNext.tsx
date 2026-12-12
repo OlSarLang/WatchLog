@@ -6,7 +6,7 @@ import { useSeason } from '../lib/seasonCache';
 import { go } from '../lib/router';
 import { toast } from '../lib/toast';
 import { DAY, errMsg, fmtDuration, haptic, plural, todayStr } from '../lib/util';
-import { Empty, Icon, PageHeader, Poster } from '../components/ui';
+import { Empty, Icon, PageHeader, Poster, Tabs } from '../components/ui';
 import { PirateButton } from '../components/PirateButton';
 import { RandomPickButton, type PickItem } from '../components/RandomPick';
 import { pirateQuery } from '../lib/pirate';
@@ -16,6 +16,11 @@ import { PullToRefresh } from '../components/PullToRefresh';
 import { fmtTime } from '../components/PauseEditor';
 import { refreshLibrary } from '../lib/refresh';
 import { useStableList } from '../lib/stableList';
+import { CalendarExportButton, UpcomingList } from './Upcoming';
+import { CalendarView } from './Calendar';
+
+type View = 'next' | 'upcoming' | 'calendar';
+const VIEWS: readonly View[] = ['next', 'upcoming', 'calendar'];
 
 /**
  * Pool for "Pick something for me" on Up Next: movies on the watchlist, plus any show that's
@@ -57,14 +62,15 @@ export function markNext(show: TrackedShow, next: Ep) {
   });
 }
 
+const bingeLabel = (season: SeasonSummary) => (season.name && !/^Season \d+$/.test(season.name) ? season.name : `Season ${season.season}`);
+
 function markBingeSeason(show: TrackedShow, season: SeasonSummary) {
   const eps = airedInSeason(show, season);
   if (!eps.length) return;
   const { setWatched } = useStore.getState();
   setWatched(show.id, eps, true);
   haptic();
-  const label = season.name || `Season ${season.season}`;
-  toast(`${show.name} ${label} marked watched`, {
+  toast(`Marked all ${plural(eps.length, 'episode')} of ${show.name} ${bingeLabel(season)} as watched`, {
     label: 'Undo',
     run: () => setWatched(show.id, eps, false),
   });
@@ -84,8 +90,7 @@ function UpNextCard({ show, next, remaining, binge }: Item) {
           <div className="card-title">{show.name}</div>
           {binge && (
             <div className="binge-tag">
-              {binge.name && !/^Season \d+$/.test(binge.name) ? binge.name : `Season ${binge.season}`} · all{' '}
-              {plural(binge.episodeCount, 'episode')} out
+              {bingeLabel(binge)} · all {plural(binge.episodeCount, 'episode')} out
             </div>
           )}
           <div className="ep-code">
@@ -105,7 +110,7 @@ function UpNextCard({ show, next, remaining, binge }: Item) {
                 markBingeSeason(show, binge);
               }}
             >
-              Mark whole season watched
+              Mark all {plural(binge.episodeCount, 'episode')} of {bingeLabel(binge)} watched
             </button>
           )}
         </div>
@@ -213,6 +218,14 @@ export function UpNextPage() {
   const shows = useStore((s) => s.shows);
   const movies = useStore((s) => s.movies);
   const watched = useStore((s) => s.watched);
+  const [view, setViewState] = useState<View>(() => {
+    const saved = sessionStorage.getItem('upnextView') as View | null;
+    return saved && VIEWS.includes(saved) ? saved : 'next';
+  });
+  const setView = (v: View) => {
+    sessionStorage.setItem('upnextView', v);
+    setViewState(v);
+  };
   const pickPool = useMemo(() => buildPickPool(shows, movies, watched), [shows, movies, watched]);
   const pickGenres = useMemo(() => [...new Set(pickPool.flatMap((i) => i.genres ?? []))].sort(), [pickPool]);
 
@@ -267,30 +280,46 @@ export function UpNextPage() {
   return (
     <>
       <PageHeader title="Up Next">
-        <RandomPickButton items={pickPool} what="shows & movies" genres={pickGenres} />
-        <RefreshButton />
+        {view === 'next' && <RandomPickButton items={pickPool} what="shows & movies" genres={pickGenres} />}
+        {view === 'next' && <RefreshButton />}
+        {view !== 'next' && <CalendarExportButton />}
         <button className="icon-btn" onClick={() => go('/history')} aria-label="Watch history" title="Watch history">
           <Icon name="clock" size={21} />
         </button>
       </PageHeader>
-      <PullToRefresh onRefresh={checkForEpisodes} />
-      <BackupBanner />
-      <AiringThisWeek items={airingThisWeek} />
-      <Forgotten items={forgotten} />
-      {total === 0 ? (
-        <Empty title={Object.keys(shows).length ? "You're all caught up" : 'Nothing here yet'}>
-          <p>{Object.keys(shows).length ? 'New episodes of your shows will show up here.' : 'Search for a show to start tracking it.'}</p>
-          <button className="btn primary" onClick={() => go('/search')}>
-            <Icon name="search" size={18} /> Find a show
-          </button>
-        </Empty>
-      ) : (
+      <Tabs
+        value={view}
+        onChange={setView}
+        tabs={[
+          { id: 'next', label: 'Next' },
+          { id: 'upcoming', label: 'Upcoming' },
+          { id: 'calendar', label: 'Calendar' },
+        ]}
+      />
+      {view === 'next' && (
         <>
-          <Section id="binge" title="Ready to binge" items={binge} />
-          <Section id="started" title={binge.length ? 'Continue watching' : undefined} items={started} />
-          <Section id="notStarted" title="Not started yet" items={notStarted} />
+          <PullToRefresh onRefresh={checkForEpisodes} />
+          <BackupBanner />
+          <AiringThisWeek items={airingThisWeek} />
+          <Forgotten items={forgotten} />
+          {total === 0 ? (
+            <Empty title={Object.keys(shows).length ? "You're all caught up" : 'Nothing here yet'}>
+              <p>{Object.keys(shows).length ? 'New episodes of your shows will show up here.' : 'Search for a show to start tracking it.'}</p>
+              <button className="btn primary" onClick={() => go('/search')}>
+                <Icon name="search" size={18} /> Find a show
+              </button>
+            </Empty>
+          ) : (
+            <>
+              <Section id="binge" title="Ready to binge" items={binge} />
+              <Section id="started" title={binge.length ? 'Continue watching' : undefined} items={started} />
+              <Section id="notStarted" title="Not started yet" items={notStarted} />
+            </>
+          )}
         </>
       )}
+      {view === 'upcoming' && <UpcomingList />}
+      {view === 'calendar' && <CalendarView />}
     </>
   );
 }

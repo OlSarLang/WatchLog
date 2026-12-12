@@ -4,11 +4,10 @@ import { fmtEp } from '../lib/episodes';
 import { movieReleaseEvents } from '../lib/releases';
 import { fmtDate, relativeDay, todayStr } from '../lib/util';
 import { go } from '../lib/router';
-import { Empty, Icon, PageHeader, Poster, Tabs } from '../components/ui';
+import { Empty, Icon, Poster } from '../components/ui';
 import { downloadCalendar } from '../lib/ics';
 import { toast } from '../lib/toast';
 import { errMsg } from '../lib/util';
-import { CalendarView } from './Calendar';
 
 interface Item {
   date: string;
@@ -19,7 +18,8 @@ interface Item {
   key: string;
 }
 
-export function UpcomingPage() {
+/** Air dates for new episodes, and release dates for watchlist movies, grouped by day. */
+export function UpcomingList() {
   const shows = useStore((s) => s.shows);
   const movies = useStore((s) => s.movies);
 
@@ -51,59 +51,40 @@ export function UpcomingPage() {
     return [...map.entries()];
   }, [shows, movies]);
 
-  const [view, setViewState] = useState<'list' | 'calendar'>(() =>
-    sessionStorage.getItem('upcomingView') === 'calendar' ? 'calendar' : 'list',
-  );
-  const setView = (v: 'list' | 'calendar') => {
-    sessionStorage.setItem('upcomingView', v);
-    setViewState(v);
-  };
+  if (groups.length === 0) {
+    return (
+      <Empty title="Nothing scheduled">
+        <p>Air dates for new episodes of your shows, and release dates for movies on your watchlist, will show up here.</p>
+      </Empty>
+    );
+  }
 
   return (
     <>
-      <PageHeader title="Upcoming">
-        <CalendarExportButton />
-      </PageHeader>
-      <Tabs
-        value={view}
-        onChange={setView}
-        tabs={[
-          { id: 'list', label: 'List' },
-          { id: 'calendar', label: 'Calendar' },
-        ]}
-      />
-      {view === 'calendar' ? (
-        <CalendarView />
-      ) : groups.length === 0 ? (
-        <Empty title="Nothing scheduled">
-          <p>Air dates for new episodes of your shows, and release dates for movies on your watchlist, will show up here.</p>
-        </Empty>
-      ) : (
-        groups.map(([date, items]) => (
-          <section key={date}>
-            <h2 className="section">
-              {relativeDay(date)} <span className="faint">· {fmtDate(date)}</span>
-            </h2>
-            <div className="list">
-              {items.map((i) => (
-                <div className="card compact" role="link" key={i.key} onClick={() => go(i.href)}>
-                  <Poster path={i.poster} title={i.title} size="w92" />
-                  <div className="card-body">
-                    <div className="card-title">{i.title}</div>
-                    <div className="muted small ellipsis">{i.sub}</div>
-                  </div>
+      {groups.map(([date, items]) => (
+        <section key={date}>
+          <h2 className="section">
+            {relativeDay(date)} <span className="faint">· {fmtDate(date)}</span>
+          </h2>
+          <div className="list">
+            {items.map((i) => (
+              <div className="card compact" role="link" key={i.key} onClick={() => go(i.href)}>
+                <Poster path={i.poster} title={i.title} size="w92" />
+                <div className="card-body">
+                  <div className="card-title">{i.title}</div>
+                  <div className="muted small ellipsis">{i.sub}</div>
                 </div>
-              ))}
-            </div>
-          </section>
-        ))
-      )}
+              </div>
+            ))}
+          </div>
+        </section>
+      ))}
     </>
   );
 }
 
 /** Download an .ics file of everything upcoming, to add to Google / Apple / Outlook calendar. */
-function CalendarExportButton() {
+export function CalendarExportButton() {
   const [busy, setBusy] = useState(false);
   return (
     <button

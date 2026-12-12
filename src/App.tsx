@@ -6,7 +6,6 @@ import { go, useRoute, type RouteName } from './lib/router';
 import { BottomNav, KeyForm, Spinner, Toaster } from './components/ui';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { UpNextPage } from './pages/UpNext';
-import { UpcomingPage } from './pages/Upcoming';
 import { MoviesPage, ShowsPage } from './pages/Library';
 import { SearchPage } from './pages/Search';
 import { ShowPage } from './pages/ShowDetail';
@@ -14,7 +13,6 @@ import { MoviePage } from './pages/MovieDetail';
 import { ProfilePage } from './pages/Profile';
 import { ImportPage } from './pages/Import';
 import { McuPage } from './pages/Mcu';
-import { DiscoverPage } from './pages/Discover';
 import { PersonPage } from './pages/Person';
 import { FixImportsPage } from './pages/FixImports';
 import { HistoryPage } from './pages/History';
@@ -23,7 +21,7 @@ import { DropImport } from './components/Backup';
 import { FolderSyncBar } from './components/FolderSync';
 import { initFolderSync } from './lib/folderSync';
 
-const TAB_ROUTES: RouteName[] = ['upnext', 'upcoming', 'shows', 'movies', 'mcu', 'discover', 'profile'];
+const TAB_ROUTES: RouteName[] = ['upnext', 'shows', 'movies', 'mcu', 'profile'];
 
 /** Remember scroll position per tab, so going back to a list lands where you were. */
 function useScrollMemory(hash: string, isTab: boolean) {
@@ -86,10 +84,9 @@ export default function App() {
   const route = useRoute();
   const [hasKey, setHasKey] = useState(() => !!getApiKey());
   const isTab = TAB_ROUTES.includes(route.name);
-  // The MCU and Discover pages live under Shows/Movies, so keep that bottom tab highlighted while open.
+  // The MCU page lives under Shows/Movies, so keep that bottom tab highlighted while it's open.
   const mcuFrom = route.param === 'tv' || route.param === 'movie' ? route.param : undefined;
-  const activeTab =
-    route.name === 'mcu' || route.name === 'discover' ? (mcuFrom === 'tv' ? 'shows' : 'movies') : route.name;
+  const activeTab = route.name === 'mcu' ? (mcuFrom === 'tv' ? 'shows' : 'movies') : route.name;
   useScrollMemory(route.hash, isTab);
 
   useEffect(() => {
@@ -131,9 +128,6 @@ export default function App() {
 
   let page;
   switch (route.name) {
-    case 'upcoming':
-      page = <UpcomingPage />;
-      break;
     case 'shows':
       page = <ShowsPage />;
       break;
@@ -145,9 +139,6 @@ export default function App() {
       break;
     case 'mcu':
       page = <McuPage key={route.param} from={mcuFrom} />;
-      break;
-    case 'discover':
-      page = <DiscoverPage key={route.param} from={mcuFrom} />;
       break;
     case 'search':
       page = <SearchPage />;

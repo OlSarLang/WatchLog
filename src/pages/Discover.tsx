@@ -7,27 +7,13 @@ import { getRegion } from '../lib/watch';
 import { go } from '../lib/router';
 import { toast } from '../lib/toast';
 import { errMsg, haptic } from '../lib/util';
-import { Empty, Icon, PageHeader, Poster, Spinner, Tabs } from '../components/ui';
+import { Empty, Icon, Poster, Spinner } from '../components/ui';
 
-type Kind = 'movie' | 'tv';
-
-function useSession<T extends string>(key: string, initial: T, allowed: readonly T[]) {
-  const [v, setV] = useState<T>(() => {
-    const s = sessionStorage.getItem(key) as T | null;
-    return s && allowed.includes(s) ? s : initial;
-  });
-  return [
-    v,
-    (nv: T) => {
-      sessionStorage.setItem(key, nv);
-      setV(nv);
-    },
-  ] as const;
-}
-
-/** `from` is the tab it was opened from ("tv" = Shows, "movie" = Movies); it sets the starting kind. */
-export function DiscoverPage({ from }: { from?: 'tv' | 'movie' }) {
-  const [kind, setKind] = useSession<Kind>('discoverKind', from ?? 'movie', ['movie', 'tv']);
+/**
+ * "What's new on your services": lives as the last tab of Shows / Movies (not its own page), so
+ * `kind` is fixed by which page it's shown on.
+ */
+export function DiscoverGrid({ kind }: { kind: 'tv' | 'movie' }) {
   const [data, setData] = useState<{ items: DiscoverItem[]; at: number } | null>(null);
   const [error, setError] = useState('');
   const [adding, setAdding] = useState<Set<number>>(new Set());
@@ -77,70 +63,64 @@ export function DiscoverPage({ from }: { from?: 'tv' | 'movie' }) {
     }
   };
 
+  if (!mine.length) {
+    return (
+      <Empty title="Pick your streaming services first">
+        <p>Choose what you're subscribed to so this can show what's popular on them.</p>
+        <button className="btn primary" onClick={() => go('/profile')}>
+          Open Profile
+        </button>
+      </Empty>
+    );
+  }
+  if (error && !data) {
+    return (
+      <Empty title="Couldn't load this">
+        <p>{error}</p>
+      </Empty>
+    );
+  }
+  if (!data) return <Spinner />;
+  if (data.items.length === 0) return <Empty title="Nothing found" />;
+
   return (
     <>
-      <PageHeader title="What's new on your services" showBack />
-      <Tabs
-        value={kind}
-        onChange={setKind}
-        tabs={[
-          { id: 'movie', label: 'Movies' },
-          { id: 'tv', label: 'Shows' },
-        ]}
-      />
-      {!mine.length ? (
-        <Empty title="Pick your streaming services first">
-          <p>Choose what you're subscribed to so this can show what's popular on them.</p>
-          <button className="btn primary" onClick={() => go('/profile')}>
-            Open Profile
-          </button>
-        </Empty>
-      ) : error && !data ? (
-        <Empty title="Couldn't load this">
-          <p>{error}</p>
-        </Empty>
-      ) : !data ? (
-        <Spinner />
-      ) : data.items.length === 0 ? (
-        <Empty title="Nothing found" />
-      ) : (
-        <div className="grid">
-          {data.items.map((i) => {
-            const tracked = isTracked(i);
-            const busy = adding.has(i.id);
-            return (
-              <a key={`${i.kind}${i.id}`} className="tile" href={`#/${i.kind === 'tv' ? 'show' : 'movie'}/${i.id}`}>
-                <Poster
-                  path={i.poster}
-                  title={i.title}
-                  badge={
-                    tracked ? (
-                      <span className="quick-watch on" aria-label="Already added">
-                        <Icon name="check" size={18} />
-                      </span>
-                    ) : (
-                      <button
-                        className="quick-watch"
-                        disabled={busy}
-                        aria-label={`Add ${i.title}`}
-                        onClick={(e) => {
-                          e.preventDefault();
-                          e.stopPropagation();
-                          add(i);
-                        }}
-                      >
-                        <Icon name="plus" size={18} />
-                      </button>
-                    )
-                  }
-                />
-                <div className="tile-title">{i.title}</div>
-                <div className="muted small">{i.date?.slice(0, 4) || ''}</div>
-              </a>
-            );
-          })}
-        </div>
-      )}
+      <div className="grid">
+        {data.items.map((i) => {
+          const tracked = isTracked(i);
+          const busy = adding.has(i.id);
+          return (
+            <a key={`${i.kind}${i.id}`} className="tile" href={`#/${i.kind === 'tv' ? 'show' : 'movie'}/${i.id}`}>
+              <Poster
+                path={i.poster}
+                title={i.title}
+                badge={
+                  tracked ? (
+                    <span className="quick-watch on" aria-label="Already added">
+                      <Icon name="check" size={18} />
+                    </span>
+                  ) : (
+                    <button
+                      className="quick-watch"
+                      disabled={busy}
+                      aria-label={`Add ${i.title}`}
+                      onClick={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        add(i);
+                      }}
+                    >
+                      <Icon name="plus" size={18} />
+                    </button>
+                  )
+                }
+              />
+              <div className="tile-title">{i.title}</div>
+              <div className="muted small">{i.date?.slice(0, 4) || ''}</div>
+            </a>
+          );
+        })}
+      </div>
       <p className="faint small center spaced">Popular titles on TMDB, filtered to your chosen streaming services.</p>
     </>
   );

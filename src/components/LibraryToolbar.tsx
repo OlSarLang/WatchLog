@@ -1,20 +1,28 @@
 import { SORT_IDS, SORT_LABELS, type SortId } from '../lib/library';
+import type { Filters } from '../lib/filters';
 import { Icon } from './ui';
 import { TileSizeButton } from './TileSizeButton';
+import { FilterButton } from './filters';
 
-/** Search box + sort menu above the Shows / Movies grids. */
+/** Search box + sort menu + tile size + filters, above the Shows / Movies grids. */
 export function LibraryToolbar({
   query,
   onQuery,
   sort,
   onSort,
   placeholder,
+  filters,
+  filtersOpen,
+  onToggleFilters,
 }: {
   query: string;
   onQuery: (q: string) => void;
   sort: SortId;
   onSort: (s: SortId) => void;
   placeholder: string;
+  filters: Filters;
+  filtersOpen: boolean;
+  onToggleFilters: () => void;
 }) {
   return (
     <div className="lib-toolbar">
@@ -37,6 +45,7 @@ export function LibraryToolbar({
         </select>
       </span>
       <TileSizeButton />
+      <FilterButton filters={filters} open={filtersOpen} onToggle={onToggleFilters} />
     </div>
   );
 }
