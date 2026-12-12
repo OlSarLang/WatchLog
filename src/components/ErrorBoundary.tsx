@@ -1,7 +1,7 @@
 import { Component, type ReactNode } from 'react';
 
 /**
- * Catches a crash in one page so the rest of the app (bottom nav etc.) keeps working,
+ * Catches a crash in one page so the rest of the app (top nav etc.) keeps working,
  * and shows a message with a Reload button instead of a blank screen.
  */
 export class ErrorBoundary extends Component<{ children: ReactNode; resetKey: string }, { error: Error | null }> {

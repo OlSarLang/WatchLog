@@ -80,7 +80,7 @@ p {
 main {
   max-width: 760px;
   margin: 0 auto;
-  padding: 0 16px calc(var(--nav-h) + env(safe-area-inset-bottom) + 28px);
+  padding: calc(var(--nav-h) + env(safe-area-inset-top)) 16px calc(env(safe-area-inset-bottom) + 20px);
   min-height: 100vh;
 }
 
@@ -162,7 +162,7 @@ ol.tight {
 /* ---------- header & nav ---------- */
 .page-header {
   position: sticky;
-  top: 0;
+  top: calc(var(--nav-h) + env(safe-area-inset-top));
   z-index: 5;
   display: flex;
   align-items: center;
@@ -192,25 +192,25 @@ ol.tight {
   border-radius: 50%;
   background: var(--bg2);
 }
-.bottom-nav {
+.top-nav {
   position: fixed;
   left: 0;
   right: 0;
-  bottom: 0;
+  top: 0;
   z-index: 10;
   background: var(--nav-bg);
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
-  border-top: 1px solid var(--line);
-  padding-bottom: env(safe-area-inset-bottom);
+  border-bottom: 1px solid var(--line);
+  padding-top: env(safe-area-inset-top);
 }
-.bottom-nav .inner {
+.top-nav .inner {
   max-width: 760px;
   margin: 0 auto;
   display: flex;
   height: var(--nav-h);
 }
-.bottom-nav a {
+.top-nav a {
   flex: 1;
   display: flex;
   flex-direction: column;
@@ -223,16 +223,16 @@ ol.tight {
   color: var(--faint);
   white-space: nowrap;
 }
-.bottom-nav a.active {
+.top-nav a.active {
   color: var(--accent-fg);
 }
 
-/* ---------- bulk selection bar (sits above the bottom nav) ---------- */
+/* ---------- bulk selection bar (sits at the very bottom, nav is at the top now) ---------- */
 .selection-bar {
   position: fixed;
   left: 0;
   right: 0;
-  bottom: var(--nav-h);
+  bottom: 0;
   z-index: 11;
   padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
   background: var(--nav-bg);
@@ -1252,7 +1252,7 @@ a.provider:active img {
 /* Top tab bar (Shows / Movies). Sticks just below the page header while scrolling. */
 .tabs {
   position: sticky;
-  top: calc(env(safe-area-inset-top) + 64px);
+  top: calc(var(--nav-h) + env(safe-area-inset-top) + 64px);
   z-index: 4;
   display: flex;
   margin: -8px -16px 16px;
@@ -1627,7 +1627,7 @@ input[type='text']:focus {
   position: fixed;
   left: 0;
   right: 0;
-  bottom: calc(var(--nav-h) + env(safe-area-inset-bottom) + 12px);
+  bottom: calc(env(safe-area-inset-bottom) + 12px);
   z-index: 20;
   display: flex;
   flex-direction: column;
@@ -1773,7 +1773,7 @@ input[type='text']:focus {
   color: #c8161d;
 }
 :root[data-theme='light'] .page-header,
-:root[data-theme='light'] .bottom-nav {
+:root[data-theme='light'] .top-nav {
   box-shadow: none;
 }
 
@@ -1834,12 +1834,6 @@ input[type='text']:focus {
   flex-direction: column;
   animation: prompt-in 0.15s ease-out;
 }
-.theme-switcher.up .menu {
-  top: auto;
-  right: auto;
-  left: 0;
-  bottom: calc(100% + 8px);
-}
 .theme-switcher .menu button {
   display: flex;
   align-items: center;
@@ -1853,7 +1847,7 @@ input[type='text']:focus {
 .theme-switcher .menu button.active {
   color: var(--accent-fg);
 }
-/* PC: round button in the bottom-left corner. Phones/tablets: in the Profile header. */
+/* PC: round button in the top-left corner. Phones/tablets: in the Profile header. */
 .nav-theme {
   display: none;
 }
@@ -2361,7 +2355,7 @@ input[type='text']:focus {
   display: flex;
   align-items: center;
   gap: 10px;
-  margin: calc(env(safe-area-inset-top) + 10px) 0 0;
+  margin: 10px 0 0;
   padding: 10px 12px;
   border-radius: 12px;
   background: var(--prompt-bg);

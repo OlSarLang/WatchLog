@@ -346,10 +346,10 @@ function useNewTodayCount() {
   return useMemo(() => Object.values(shows).filter((s) => newToday(s, watched[s.id], today)).length, [shows, watched, today]);
 }
 
-export function BottomNav({ active }: { active: string }) {
+export function TopNav({ active }: { active: string }) {
   const newCount = useNewTodayCount();
   return (
-    <nav className="bottom-nav">
+    <nav className="top-nav">
       <div className="inner">
         {TABS.map((t) => (
           <a key={t.route} href={t.href} className={active === t.route ? 'active' : ''}>
@@ -366,7 +366,7 @@ export function BottomNav({ active }: { active: string }) {
         ))}
       </div>
       <div className="nav-theme">
-        <ThemeSwitcher up />
+        <ThemeSwitcher />
       </div>
     </nav>
   );
@@ -378,8 +378,8 @@ const THEME_OPTIONS: { id: ThemePref; label: string; icon: 'monitor' | 'sun' | '
   { id: 'dark', label: 'Dark', icon: 'moon' },
 ];
 
-/** Round button with a small Light / Dark / Match device menu. `up` opens the menu upwards. */
-export function ThemeSwitcher({ up = false }: { up?: boolean }) {
+/** Round button with a small Light / Dark / Match device menu. */
+export function ThemeSwitcher() {
   const [pref, setPref] = useThemePref();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -396,7 +396,7 @@ export function ThemeSwitcher({ up = false }: { up?: boolean }) {
   }, [open]);
   const current = THEME_OPTIONS.find((o) => o.id === pref)!;
   return (
-    <div className={`theme-switcher${up ? ' up' : ''}`} ref={ref}>
+    <div className="theme-switcher" ref={ref}>
       <button className="icon-btn" onClick={() => setOpen((x) => !x)} aria-label="Theme" aria-expanded={open} title="Theme">
         <Icon name={current.icon} size={20} />
       </button>

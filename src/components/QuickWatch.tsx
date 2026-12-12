@@ -11,7 +11,9 @@ const EMPTY: Record<string, number> = {};
 
 /**
  * Round ✓ button for poster thumbnails.
- * Movie: toggles watched / watchlist. Show: marks every aired episode watched (un-marking asks first).
+ * Movie: toggles watched / watchlist. Show: marks every aired episode watched — if that's more
+ * than one episode (i.e. this isn't just advancing to the next one), it asks first, same as
+ * un-marking already did; both are easy to trigger by mistake otherwise.
  * Titles not in the library yet are added automatically. Every action has an Undo.
  *
  * `locked`: during multi-select, keeps showing the real watched/caught-up/finished status
@@ -82,6 +84,9 @@ export function QuickWatchButton({ kind, id, title, locked }: { kind: 'tv' | 'mo
     }
     const missing = [...airedEpisodes(s)].filter((e) => !current[epKey(e.season, e.episode)]);
     if (!missing.length) return;
+    // Marking just the next episode is the common, low-stakes tap; marking a whole backlog at once
+    // (easy to trigger by mistake on a show you're partway through) gets a confirmation first.
+    if (missing.length > 1 && !confirm(`Mark all ${plural(missing.length, 'episode')} of ${s.name} as watched?`)) return;
     st.setWatched(id, missing, true);
     toast(`Marked ${plural(missing.length, 'episode')} of ${s.name} as watched`, {
       label: 'Undo',

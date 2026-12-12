@@ -3,7 +3,7 @@ import { useStore } from './store';
 import { getApiKey } from './lib/tmdb';
 import { refreshLibrary } from './lib/refresh';
 import { go, useRoute, type RouteName } from './lib/router';
-import { BottomNav, KeyForm, Spinner, Toaster } from './components/ui';
+import { KeyForm, Spinner, Toaster, TopNav } from './components/ui';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { UpNextPage } from './pages/UpNext';
 import { MoviesPage, ShowsPage } from './pages/Library';
@@ -175,11 +175,11 @@ export default function App() {
 
   return (
     <>
+      <TopNav active={activeTab} />
       <main>
         <FolderSyncBar />
         <ErrorBoundary resetKey={route.hash}>{page}</ErrorBoundary>
       </main>
-      <BottomNav active={activeTab} />
       <Toaster />
       <DropImport />
     </>
