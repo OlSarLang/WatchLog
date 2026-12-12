@@ -1,7 +1,7 @@
 import type { ReactionId } from '../types';
 import { activeFilterCount, NO_FILTERS, type Filters } from '../lib/filters';
 import { fmtStars, REACTIONS, STAR_STEPS } from '../lib/ratings';
-import { getMyServices } from '../lib/services';
+import { getMyServices, useProviderMap } from '../lib/services';
 import { go } from '../lib/router';
 import { Icon } from './ui';
 
@@ -34,6 +34,8 @@ export function FilterPanel({
     onChange({ ...filters, minStars, maxStars: filters.maxStars && minStars > filters.maxStars ? minStars : filters.maxStars });
   const setMax = (maxStars: number) =>
     onChange({ ...filters, maxStars, minStars: maxStars && filters.minStars > maxStars ? maxStars : filters.minStars });
+  const myServices = getMyServices();
+  const providerMap = useProviderMap();
 
   return (
     <div className="panel filter-panel">
@@ -105,7 +107,7 @@ export function FilterPanel({
 
       <div className="filter-group">
         <div className="filter-label">Availability</div>
-        {getMyServices().length ? (
+        {myServices.length ? (
           <div className="filter-chips">
             <button
               className={`chip${filters.availableOnly ? ' active' : ''}`}
@@ -114,6 +116,20 @@ export function FilterPanel({
             >
               Available to me
             </button>
+            {myServices.map((id) => {
+              const name = providerMap.get(id)?.provider_name;
+              if (!name) return null;
+              return (
+                <button
+                  key={id}
+                  className={`chip${filters.services.includes(id) ? ' active' : ''}`}
+                  aria-pressed={filters.services.includes(id)}
+                  onClick={() => onChange({ ...filters, services: toggle(filters.services, id) })}
+                >
+                  {name}
+                </button>
+              );
+            })}
           </div>
         ) : (
           <p className="muted small">

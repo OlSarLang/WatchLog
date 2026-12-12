@@ -1387,6 +1387,65 @@ a.provider:active img {
   font-size: 13px;
   margin-top: 2px;
 }
+
+/* Profile: tab row on phone, side nav on wider screens */
+.profile-layout {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 22px;
+}
+.profile-tabs-mobile {
+  display: block;
+}
+.profile-nav {
+  display: none;
+}
+.profile-content {
+  min-width: 0;
+}
+.profile-content > h2.section:first-child {
+  margin-top: 0;
+}
+@media (min-width: 700px) {
+  .profile-layout {
+    flex-direction: row;
+    align-items: flex-start;
+    gap: 28px;
+  }
+  .profile-tabs-mobile {
+    display: none;
+  }
+  .profile-nav {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    flex: 0 0 180px;
+    position: sticky;
+    top: 16px;
+  }
+  .profile-nav button {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    font-size: 14.5px;
+    font-weight: 600;
+    color: var(--muted);
+    text-align: left;
+  }
+  .profile-nav button.active {
+    background: var(--bg3);
+    color: var(--fg);
+  }
+  .profile-nav button svg {
+    flex: none;
+  }
+  .profile-content {
+    flex: 1;
+  }
+}
 .panel {
   background: var(--bg2);
   border-radius: var(--radius);

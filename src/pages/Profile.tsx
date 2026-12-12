@@ -10,11 +10,20 @@ import { go } from '../lib/router';
 import { fmtDuration } from '../lib/util';
 import { getRegion, getRegions, regionName, setRegion } from '../lib/watch';
 import { DEFAULT_PIRATE_URL, getPirateTemplate, setPirateTemplate } from '../lib/pirate';
-import { Icon, KeyForm, PageHeader, ThemeSwitcher } from '../components/ui';
+import { Icon, KeyForm, PageHeader, Tabs, ThemeSwitcher, type IconName } from '../components/ui';
 import { getApiKey } from '../lib/tmdb';
 import { useUnmatched } from '../lib/unmatched';
 import { checkForUpdate, versionLabel } from '../lib/update';
 import { downloadHistoryCsv, downloadLetterboxdCsv, downloadLibraryCsv } from '../lib/exportData';
+import { useStoredChoice } from '../lib/library';
+
+type ProfileSection = 'backup' | 'lists' | 'streaming' | 'settings';
+const SECTIONS: { id: ProfileSection; label: string; icon: IconName }[] = [
+  { id: 'backup', label: 'Backup & sync', icon: 'qr' },
+  { id: 'lists', label: 'Lists', icon: 'list' },
+  { id: 'streaming', label: 'Streaming', icon: 'play' },
+  { id: 'settings', label: 'Settings', icon: 'sliders' },
+];
 
 /** Current TMDB key: hidden by default, with Show and Copy. */
 function ApiKeyView() {
@@ -153,6 +162,7 @@ export function ProfilePage() {
   const fileRef = useRef<HTMLInputElement>(null);
   const canShare = useMemo(canShareFiles, []);
   const toFix = useUnmatched((s) => s.items.length);
+  const [section, setSection] = useStoredChoice<ProfileSection>('watchlog.profileSection', SECTIONS.map((s) => s.id), 'backup');
 
   const stats = useMemo(() => {
     let episodes = 0;
@@ -205,119 +215,152 @@ export function ProfilePage() {
         </div>
       </div>
 
-      <h2 className="section">Sync & import</h2>
-      <div className="panel">
-        <button className="btn primary block sync-btn" onClick={() => go('/sync')}>
-          <Icon name="qr" size={18} /> Sync with another device
-        </button>
-        <p className="muted small">Scan a QR code to copy everything between your phone and computer.</p>
-        <div className="row">
-          <button className="btn primary grow" onClick={() => go('/import')}>
-            Import from TV Time
-          </button>
-          <button className="btn primary grow" onClick={() => go('/import/trakt')}>
-            Import from Trakt
-          </button>
-        </div>
-        <button className="btn block" onClick={() => go('/import/letterboxd')}>
-          Import movies from Letterboxd
-        </button>
-        {toFix > 0 && (
-          <button className="btn block fix-btn" onClick={() => go('/fix')}>
-            Fix unmatched imports <span className="tab-count">{toFix}</span>
-          </button>
-        )}
-        <p className="muted small">
-          Your data is stored only in this browser, so back it up now and then. Importing a backup <b>merges</b> it with
-          what's already here.
-        </p>
-        <div className="backup-status">{lastBackupText()}</div>
-        <div className="row wrap">
-          {canShare && (
-            <button
-              className="btn grow"
-              onClick={async () => {
-                await shareBackup();
-                setBackupTick((x) => x + 1);
-              }}
-            >
-              <Icon name="share" size={18} /> Share backup
+      <div className="profile-layout">
+        <nav className="profile-tabs-mobile">
+          <Tabs value={section} onChange={setSection} tabs={SECTIONS.map((s) => ({ id: s.id, label: s.label }))} />
+        </nav>
+        <nav className="profile-nav">
+          {SECTIONS.map((s) => (
+            <button key={s.id} className={section === s.id ? 'active' : ''} onClick={() => setSection(s.id)}>
+              <Icon name={s.icon} size={18} />
+              {s.label}
             </button>
+          ))}
+        </nav>
+
+        <div className="profile-content">
+          {section === 'backup' && (
+            <>
+              <h2 className="section">Sync & import</h2>
+              <div className="panel">
+                <button className="btn primary block sync-btn" onClick={() => go('/sync')}>
+                  <Icon name="qr" size={18} /> Sync with another device
+                </button>
+                <p className="muted small">Scan a QR code to copy everything between your phone and computer.</p>
+                <div className="row">
+                  <button className="btn primary grow" onClick={() => go('/import')}>
+                    Import from TV Time
+                  </button>
+                  <button className="btn primary grow" onClick={() => go('/import/trakt')}>
+                    Import from Trakt
+                  </button>
+                </div>
+                <button className="btn block" onClick={() => go('/import/letterboxd')}>
+                  Import movies from Letterboxd
+                </button>
+                {toFix > 0 && (
+                  <button className="btn block fix-btn" onClick={() => go('/fix')}>
+                    Fix unmatched imports <span className="tab-count">{toFix}</span>
+                  </button>
+                )}
+                <p className="muted small">
+                  Your data is stored only in this browser, so back it up now and then. Importing a backup{' '}
+                  <b>merges</b> it with what's already here.
+                </p>
+                <div className="backup-status">{lastBackupText()}</div>
+                <div className="row wrap">
+                  {canShare && (
+                    <button
+                      className="btn grow"
+                      onClick={async () => {
+                        await shareBackup();
+                        setBackupTick((x) => x + 1);
+                      }}
+                    >
+                      <Icon name="share" size={18} /> Share backup
+                    </button>
+                  )}
+                  <button
+                    className="btn grow"
+                    onClick={() => {
+                      downloadBackup();
+                      setBackupTick((x) => x + 1);
+                    }}
+                  >
+                    Download backup
+                  </button>
+                  <button className="btn grow" onClick={() => fileRef.current?.click()}>
+                    Import backup
+                  </button>
+                  <input
+                    ref={fileRef}
+                    type="file"
+                    accept=".json,application/json"
+                    hidden
+                    onChange={(e) => importBackup(e.target.files?.[0])}
+                  />
+                </div>
+                <p className="faint small drop-tip">Tip: on a computer you can also drag a backup file anywhere onto this window.</p>
+                <div className="export-block">
+                  <p className="muted small">
+                    <b>Export</b> as a spreadsheet (opens in Excel, Google Sheets, Numbers), or your watched movies for
+                    Letterboxd's importer.
+                  </p>
+                  <div className="row wrap">
+                    <button className="btn small grow" onClick={downloadLibraryCsv}>
+                      Library (CSV)
+                    </button>
+                    <button className="btn small grow" onClick={downloadHistoryCsv}>
+                      Watch history (CSV)
+                    </button>
+                    <button
+                      className="btn small grow"
+                      onClick={() => {
+                        const n = downloadLetterboxdCsv();
+                        toast(
+                          n ? `Saved ${n} movies. Upload the file at letterboxd.com/import` : 'No watched movies to export yet',
+                          undefined,
+                          6000,
+                        );
+                      }}
+                    >
+                      For Letterboxd
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <h2 className="section">Auto-backup folder</h2>
+              <div className="panel">
+                <FolderSyncSetting />
+              </div>
+            </>
           )}
-          <button
-            className="btn grow"
-            onClick={() => {
-              downloadBackup();
-              setBackupTick((x) => x + 1);
-            }}
-          >
-            Download backup
-          </button>
-          <button className="btn grow" onClick={() => fileRef.current?.click()}>
-            Import backup
-          </button>
-          <input ref={fileRef} type="file" accept=".json,application/json" hidden onChange={(e) => importBackup(e.target.files?.[0])} />
+
+          {section === 'lists' && (
+            <div className="panel">
+              <ListManager />
+            </div>
+          )}
+
+          {section === 'streaming' && (
+            <div className="panel">
+              <MyServicesPicker />
+            </div>
+          )}
+
+          {section === 'settings' && (
+            <div className="panel">
+              <RegionSetting />
+              <PirateSetting />
+              <div className="row between">
+                <span>TMDB API key</span>
+                <button className="btn small" onClick={() => setChangingKey((x) => !x)}>
+                  {changingKey ? 'Cancel' : 'Change'}
+                </button>
+              </div>
+              {!changingKey && <ApiKeyView />}
+              {changingKey && (
+                <KeyForm
+                  onSaved={() => {
+                    setChangingKey(false);
+                    toast('API key updated');
+                  }}
+                />
+              )}
+            </div>
+          )}
         </div>
-        <p className="faint small drop-tip">Tip: on a computer you can also drag a backup file anywhere onto this window.</p>
-        <div className="export-block">
-          <p className="muted small">
-            <b>Export</b> as a spreadsheet (opens in Excel, Google Sheets, Numbers), or your watched movies for
-            Letterboxd's importer.
-          </p>
-          <div className="row wrap">
-            <button className="btn small grow" onClick={downloadLibraryCsv}>
-              Library (CSV)
-            </button>
-            <button className="btn small grow" onClick={downloadHistoryCsv}>
-              Watch history (CSV)
-            </button>
-            <button
-              className="btn small grow"
-              onClick={() => {
-                const n = downloadLetterboxdCsv();
-                toast(n ? `Saved ${n} movies. Upload the file at letterboxd.com/import` : 'No watched movies to export yet', undefined, 6000);
-              }}
-            >
-              For Letterboxd
-            </button>
-          </div>
-        </div>
-      </div>
-
-      <h2 className="section">Auto-backup folder</h2>
-      <div className="panel">
-        <FolderSyncSetting />
-      </div>
-
-      <h2 className="section">My lists</h2>
-      <div className="panel">
-        <ListManager />
-      </div>
-
-      <h2 className="section">Settings</h2>
-      <div className="panel">
-        <RegionSetting />
-        <PirateSetting />
-        <div className="row between">
-          <span>TMDB API key</span>
-          <button className="btn small" onClick={() => setChangingKey((x) => !x)}>
-            {changingKey ? 'Cancel' : 'Change'}
-          </button>
-        </div>
-        {!changingKey && <ApiKeyView />}
-        {changingKey && (
-          <KeyForm
-            onSaved={() => {
-              setChangingKey(false);
-              toast('API key updated');
-            }}
-          />
-        )}
-      </div>
-
-      <h2 className="section">My streaming services</h2>
-      <div className="panel">
-        <MyServicesPicker />
       </div>
 
       <p className="muted small center spaced">

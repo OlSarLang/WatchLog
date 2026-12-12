@@ -120,9 +120,18 @@ const ICONS: Record<string, ReactNode> = {
       <circle cx="12" cy="13" r="3.5" />
     </>
   ),
+  sliders: (
+    <>
+      <path d="M4 7h10M18 7h2M4 17h2M8 17h12" />
+      <circle cx="16" cy="7" r="2.2" />
+      <circle cx="6" cy="17" r="2.2" />
+    </>
+  ),
 };
 
-export function Icon({ name, size = 22, className }: { name: keyof typeof ICONS; size?: number; className?: string }) {
+export type IconName = keyof typeof ICONS;
+
+export function Icon({ name, size = 22, className }: { name: IconName; size?: number; className?: string }) {
   return (
     <svg
       className={className}
