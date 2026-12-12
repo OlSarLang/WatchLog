@@ -1,4 +1,4 @@
-import type { Ep, SeasonSummary, TrackedShow } from '../types';
+import type { Ep, SeasonSummary, ShowStatus, TrackedShow } from '../types';
 
 export const epKey = (season: number, episode: number) => `${season}:${episode}`;
 
@@ -78,6 +78,20 @@ export function progress(show: TrackedShow, watched: Record<string, number> = {}
     if (watched[epKey(ep.season, ep.episode)]) seen++;
   }
   return { aired, seen, remaining: aired - seen };
+}
+
+/**
+ * One color per show state, shared by the progress bar and the quick-watch checkmark so they
+ * always agree: plan (not started) / watching (in progress) / caughtup (nothing left to watch
+ * yet) / done (finished) / dropped.
+ */
+export type ShowTone = 'plan' | 'watching' | 'caughtup' | 'done' | 'dropped';
+
+export function showTone(status: ShowStatus, p?: { aired: number; remaining: number } | null): ShowTone {
+  if (status === 'finished') return 'done';
+  if (status === 'dropped') return 'dropped';
+  if (status === 'plan') return 'plan';
+  return p && p.aired > 0 && p.remaining === 0 ? 'caughtup' : 'watching';
 }
 
 export function lastWatchedAt(watched: Record<string, number> = {}) {

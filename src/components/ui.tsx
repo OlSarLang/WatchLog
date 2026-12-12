@@ -229,8 +229,8 @@ export function PageHeader({
   );
 }
 
-/** Progress bar. `tone`: "done" = green (finished show), "dropped" = red. */
-export function ProgressBar({ value, max, tone }: { value: number; max: number; tone?: 'done' | 'dropped' }) {
+/** Progress bar. `tone` colors it to match the show's state (see `showTone` in lib/episodes.ts). */
+export function ProgressBar({ value, max, tone }: { value: number; max: number; tone?: 'plan' | 'watching' | 'caughtup' | 'done' | 'dropped' }) {
   return (
     <div className={`progress${tone ? ` ${tone}` : ''}`}>
       <div style={{ width: `${max ? Math.min(100, (value / max) * 100) : 0}%` }} />

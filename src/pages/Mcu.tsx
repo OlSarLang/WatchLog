@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ratingKey, useStore } from '../store';
 import { loadMcu, type McuItem } from '../lib/mcu';
-import { progress } from '../lib/episodes';
+import { progress, showTone } from '../lib/episodes';
 import type { ShowStatus } from '../types';
 import { errMsg, fmtDate, todayStr } from '../lib/util';
 import { Empty, Icon, PageHeader, Poster, ProgressBar, Spinner, Tabs } from '../components/ui';
@@ -9,7 +9,6 @@ import { RatingBadge } from '../components/rating';
 import { QuickWatchButton } from '../components/QuickWatch';
 import { useStableList } from '../lib/stableList';
 import { TileSizeButton } from '../components/TileSizeButton';
-import { barTone } from './Library';
 
 type Tab = 'released' | 'upcoming';
 type Kind = 'all' | 'movie' | 'tv';
@@ -59,7 +58,7 @@ export function McuPage({ from }: { from?: 'tv' | 'movie' }) {
       .map((i) => {
         let seen = false;
         let inList = false;
-        let prog: { seen: number; aired: number } | null = null;
+        let prog: { seen: number; aired: number; remaining: number } | null = null;
         let status: ShowStatus | undefined;
         if (i.kind === 'movie') {
           const m = movies[i.id];
@@ -154,7 +153,7 @@ export function McuPage({ from }: { from?: 'tv' | 'movie' }) {
                       </>
                     }
                   />
-                  {i.prog && <ProgressBar value={i.prog.seen} max={i.prog.aired} tone={i.status && barTone(i.status)} />}
+                  {i.prog && <ProgressBar value={i.prog.seen} max={i.prog.aired} tone={i.status && showTone(i.status, i.prog)} />}
                   <div className="tile-title">{i.title}</div>
                   <div className="muted small">
                     <span className={`badge ${i.kind === 'tv' ? 'tv' : 'movie'}`}>{i.kind === 'tv' ? 'TV' : 'Movie'}</span>{' '}

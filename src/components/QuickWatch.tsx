@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useStore } from '../store';
-import { isEnded, progress } from '../lib/episodes';
+import { progress, showTone } from '../lib/episodes';
 import { getMovie, toTrackedMovie } from '../lib/tmdb';
 import { toast } from '../lib/toast';
 import { errMsg, haptic } from '../lib/util';
@@ -26,23 +26,19 @@ export function QuickWatchButton({ kind, id, title, locked }: { kind: 'tv' | 'mo
   const [busy, setBusy] = useState(false);
 
   const p = show ? progress(show, w) : null;
-  const isWatched = kind === 'movie' ? movie?.status === 'watched' : !!show && (show.status === 'finished' || (!!p && p.aired > 0 && p.remaining === 0));
-  // Finished: an ended show you've seen all of. Gets a green check instead of the yellow "caught up" one.
-  // A watched movie is "finished" too, so it also gets the green check.
-  const isFinished =
-    kind === 'movie'
-      ? movie?.status === 'watched'
-      : !!show && (show.status === 'finished' || (isEnded(show) && !!p && p.aired > 0 && p.remaining === 0));
-  // A tracked show with nothing aired yet has nothing to mark.
+  // A tracked show with nothing aired yet has nothing to show.
   if (show && p && p.aired === 0) return null;
 
   if (locked || kind === 'tv') {
+    const tone = show ? showTone(show.status, p) : undefined;
     return (
-      <span className={`quick-watch${isWatched ? ' on' : ''}${isFinished ? ' done' : ''}`} aria-hidden>
+      <span className={`quick-watch${tone ? ` ${tone}` : ''}`} aria-hidden>
         <Icon name="check" size={18} />
       </span>
     );
   }
+
+  const isWatched = movie?.status === 'watched';
 
   const run = async () => {
     const st = useStore.getState();
@@ -63,10 +59,10 @@ export function QuickWatchButton({ kind, id, title, locked }: { kind: 'tv' | 'mo
 
   return (
     <button
-      className={`quick-watch${isWatched ? ' on' : ''}${isFinished ? ' done' : ''}`}
+      className={`quick-watch${isWatched ? ' done' : ''}`}
       disabled={busy}
       aria-pressed={isWatched}
-      aria-label={isFinished ? `${title}: finished` : isWatched ? `${title}: watched` : `Mark ${title} as watched`}
+      aria-label={isWatched ? `${title}: watched` : `Mark ${title} as watched`}
       onClick={async (e) => {
         // The button sits inside the poster link: don't open the page.
         e.preventDefault();

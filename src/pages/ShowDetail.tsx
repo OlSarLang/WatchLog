@@ -11,14 +11,14 @@ import { EpisodeSheet, openEpisode } from '../components/EpisodeSheet';
 import { fmtTime } from '../components/PauseEditor';
 import { pirateQuery } from '../lib/pirate';
 import type { Ep, SeasonSummary, ShowStatus, TrackedShow } from '../types';
-import { airedInSeason, bingeSeason, earlierUnwatched, epKey, fmtEp, isAired, minutesFor, nextUp, progress } from '../lib/episodes';
+import { airedInSeason, bingeSeason, earlierUnwatched, epKey, fmtEp, isAired, minutesFor, nextUp, progress, showTone } from '../lib/episodes';
 import { getShow, img, toTrackedShow, type TmdbEpisode, type TmdbShow } from '../lib/tmdb';
 import { useSeason } from '../lib/seasonCache';
 import { back } from '../lib/router';
 import { toast } from '../lib/toast';
 import { errMsg, fmtDate, fmtDuration, haptic, plural, todayStr } from '../lib/util';
 import { CheckCircle, Icon, Poster, ProgressBar, Spinner } from '../components/ui';
-import { barTone, SHOW_STATUS_LABELS } from './Library';
+import { SHOW_STATUS_LABELS } from './Library';
 import { markNext } from './UpNext';
 
 const EMPTY: Record<string, number> = {};
@@ -150,7 +150,7 @@ export function ShowPage({ id }: { id: number }) {
             ))}
           </div>
           <div className="progress-row">
-            <ProgressBar value={p.seen} max={p.aired} tone={barTone(tracked.status)} />
+            <ProgressBar value={p.seen} max={p.aired} tone={showTone(tracked.status, p)} />
             <span className="muted small">
               {p.seen}/{p.aired} watched
               {p.seen > 0 && <> · {fmtDuration(minutesFor(show, p.seen))} spent so far</>}

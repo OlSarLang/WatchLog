@@ -10,7 +10,7 @@ import { useStableList } from '../lib/stableList';
 import { compareBy, matchesSearch, SORT_IDS, useSessionText, useStoredChoice, type SortId } from '../lib/library';
 import { activeFilterCount, matchesFilters, NO_FILTERS, useFilters, useSessionFlag } from '../lib/filters';
 import type { MovieStatus, Rating, ShowStatus, TrackedMovie, TrackedShow } from '../types';
-import { lastWatchedAt, progress } from '../lib/episodes';
+import { lastWatchedAt, progress, showTone } from '../lib/episodes';
 import { parseLocalDate, plural, todayStr } from '../lib/util';
 import { Empty, Icon, McuButton, PageHeader, Poster, ProgressBar, Tabs } from '../components/ui';
 import { DiscoverGrid } from './Discover';
@@ -83,10 +83,6 @@ function NoMatches({ onClear }: { onClear: () => void }) {
     </Empty>
   );
 }
-
-/** Green bar for finished shows, red for dropped ones. */
-export const barTone = (status: ShowStatus) =>
-  status === 'finished' ? ('done' as const) : status === 'dropped' ? ('dropped' as const) : undefined;
 
 const shortDate = (s: string) => parseLocalDate(s).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
 
@@ -174,7 +170,7 @@ function ShowTile({
           </>
         }
       />
-      <ProgressBar value={p.seen} max={p.aired} tone={barTone(s.status)} />
+      <ProgressBar value={p.seen} max={p.aired} tone={showTone(s.status, p)} />
       <div className="tile-title">{s.name}</div>
       <div className="muted small">
         {tab === 'caughtup' ? (nextDate ? `New ep ${shortDate(nextDate)}` : 'No date yet') : `${p.seen}/${p.aired} episodes`}

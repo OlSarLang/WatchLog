@@ -17,6 +17,8 @@
   --soft: rgba(255, 255, 255, 0.08);
   --ring: #3a3e49;
   --green: #34c759;
+  --blue: #4a90e2;
+  --slate: #8a8d99;
   --radius: 14px;
   --nav-h: 62px;
   color-scheme: dark;
@@ -42,6 +44,8 @@
   --soft: rgba(0, 0, 0, 0.06);
   --ring: #c2c5cd;
   --green: #22a447;
+  --blue: #2f6fe0;
+  --slate: #6b7280;
   color-scheme: light;
 }
 
@@ -672,6 +676,22 @@ a.provider:active img {
 .quick-watch.on {
   background: var(--accent);
   color: var(--accent-ink);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
+}
+/* Show status tones (see showTone() in lib/episodes.ts) — the bar below uses the same colors. */
+.quick-watch.caughtup {
+  background: var(--accent);
+  color: var(--accent-ink);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
+}
+.quick-watch.watching {
+  background: var(--blue);
+  color: #fff;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
+}
+.quick-watch.plan {
+  background: var(--slate);
+  color: #fff;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
 }
 .quick-watch:active {
@@ -2268,6 +2288,15 @@ input[type='text']:focus {
 }
 .progress.dropped > div {
   background: var(--danger);
+}
+.progress.caughtup > div {
+  background: var(--accent);
+}
+.progress.watching > div {
+  background: var(--blue);
+}
+.progress.plan > div {
+  background: var(--slate);
 }
 
 /* ---------- swipe right to mark watched (Up Next) ---------- */
