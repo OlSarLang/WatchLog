@@ -293,7 +293,7 @@ export function ProfilePage() {
 
   return (
     <>
-      <PageHeader title="Profile">
+      <PageHeader title="Profile" hideTitle>
         {/* On PC the theme button sits in the bottom-left corner instead */}
         <span className="theme-header">
           <ThemeSwitcher />

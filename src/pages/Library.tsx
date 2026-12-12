@@ -306,7 +306,7 @@ export function ShowsPage() {
 
   return (
     <>
-      <PageHeader title="Shows">
+      <PageHeader title="Shows" hideTitle>
         <McuButton kind="tv" />
       </PageHeader>
       <Tabs
@@ -454,7 +454,7 @@ export function MoviesPage() {
 
   return (
     <>
-      <PageHeader title="Movies">
+      <PageHeader title="Movies" hideTitle>
         <McuButton kind="movie" />
         <RandomPickButton items={pickable} what="watchlist" />
       </PageHeader>

@@ -232,7 +232,7 @@ export function UpNextPage() {
 
   return (
     <>
-      <PageHeader title="Up Next">
+      <PageHeader title="Up Next" hideTitle>
         {view === 'next' && <RandomPickButton items={pickPool} what="shows & movies" genres={pickGenres} />}
         {view === 'next' && <RefreshButton />}
         {view !== 'next' && <CalendarExportButton />}

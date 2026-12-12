@@ -199,11 +199,16 @@ export function PageHeader({
   title,
   search = true,
   showBack = false,
+  hideTitle = false,
   children,
 }: {
   title: string;
   search?: boolean;
   showBack?: boolean;
+  /** For the 4 main tabs: the top nav already shows this exact label, so repeating it as a big
+   * heading right below is redundant. Keeps the same spacing (a flex-grow spacer instead of the
+   * h1) so the header's buttons stay put. */
+  hideTitle?: boolean;
   children?: ReactNode;
 }) {
   return (
@@ -213,7 +218,7 @@ export function PageHeader({
           <Icon name="back" />
         </button>
       )}
-      <h1>{title}</h1>
+      {hideTitle ? <div className="grow" /> : <h1>{title}</h1>}
       {children}
       {search && (
         <button className="icon-btn" onClick={() => go('/search')} aria-label="Search">

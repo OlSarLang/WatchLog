@@ -1863,6 +1863,12 @@ input[type='text']:focus {
     display: none;
   }
 }
+/* This button sits near the left edge (not the right, like most menus here), so its own menu
+   must grow rightward from the button's left edge, or it opens off-screen and is invisible. */
+.nav-theme .menu {
+  left: 0;
+  right: auto;
+}
 
 /* ---------- library search + sort ---------- */
 .lib-toolbar {
