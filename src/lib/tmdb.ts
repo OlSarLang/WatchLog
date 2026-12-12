@@ -1,5 +1,6 @@
 import type { EpisodeRef, MovieReleases, MovieStatus, ShowStatus, TitleProviders, TrackedMovie, TrackedShow } from '../types';
 import { getRegion } from './region';
+import { getLanguage } from './language';
 import type { CountryProviders } from './watch';
 
 const BASE = 'https://api.themoviedb.org/3';
@@ -48,7 +49,8 @@ export async function tmdb<T>(
 ): Promise<T> {
   if (!key) throw new TmdbError('No TMDB API key set', 0);
   const url = new URL(BASE + path);
-  for (const [k, v] of Object.entries(params)) {
+  const merged = { language: getLanguage(), ...params };
+  for (const [k, v] of Object.entries(merged)) {
     if (v !== undefined && v !== '') url.searchParams.set(k, String(v));
   }
   const headers: Record<string, string> = { accept: 'application/json' };
@@ -198,6 +200,17 @@ export async function findByImdb(imdbId: string) {
   return tmdb<{ movie_results: TmdbSearchItem[]; tv_results: TmdbSearchItem[] }>(`/find/${imdbId}`, {
     external_source: 'imdb_id',
   });
+}
+
+let languagesPromise: Promise<{ code: string; name: string }[]> | null = null;
+export function getLanguages() {
+  languagesPromise ??= tmdb<{ iso_639_1: string; english_name: string }[]>('/configuration/languages')
+    .then((r) => r.map((x) => ({ code: x.iso_639_1, name: x.english_name })).sort((a, b) => a.name.localeCompare(b.name)))
+    .catch((e) => {
+      languagesPromise = null;
+      throw e;
+    });
+  return languagesPromise;
 }
 
 const epRef = (e?: TmdbEpisode | null): EpisodeRef | null =>

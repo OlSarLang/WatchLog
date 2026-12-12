@@ -3,6 +3,7 @@ import type { TrackedMovie, TrackedShow } from '../types';
 import { getApiKey, getMovie, getShow, toTrackedMovie, toTrackedShow } from './tmdb';
 import { DAY, todayStr } from './util';
 import { getRegion } from './region';
+import { notifyNewEpisode } from './notifications';
 
 let current: Promise<void> | null = null;
 
@@ -51,9 +52,16 @@ async function run(force: boolean) {
     return now - r.fetchedAt > 3 * DAY;
   });
 
-  await inBatches(staleShows, async (s) => toTrackedShow(await getShow(s.id), s.status), (list: TrackedShow[]) =>
-    useStore.getState().saveShows(list),
-  );
+  await inBatches(staleShows, async (s) => toTrackedShow(await getShow(s.id), s.status), (list: TrackedShow[]) => {
+    for (const updated of list) {
+      const prev = shows[updated.id];
+      const changed =
+        prev?.lastAired && updated.lastAired &&
+        (prev.lastAired.season !== updated.lastAired.season || prev.lastAired.episode !== updated.lastAired.episode);
+      if (updated.status === 'watching' && changed) notifyNewEpisode(updated);
+    }
+    useStore.getState().saveShows(list);
+  });
   await inBatches(moviesToRefresh, async (m) => toTrackedMovie(await getMovie(m.id), m.status), (list: TrackedMovie[]) =>
     useStore.getState().saveMovies(list),
   );

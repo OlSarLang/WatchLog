@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useStore } from '../store';
-import { getMovie, getShow, img, searchMulti, toTrackedMovie, toTrackedShow, type TmdbSearchItem } from '../lib/tmdb';
+import { findByImdb, getMovie, getShow, img, searchMulti, toTrackedMovie, toTrackedShow, type TmdbSearchItem } from '../lib/tmdb';
 import { back, go } from '../lib/router';
 import { toast } from '../lib/toast';
 import { errMsg, haptic } from '../lib/util';
@@ -8,6 +8,31 @@ import { Icon, Poster, Spinner } from '../components/ui';
 import { initials } from '../components/CastRow';
 
 const cache = new Map<string, TmdbSearchItem[]>();
+
+const TMDB_URL_RE = /themoviedb\.org\/(movie|tv)\/(\d+)/i;
+const IMDB_URL_RE = /imdb\.com\/title\/(tt\d+)/i;
+
+/** Pasting a TMDB or IMDb title URL jumps straight to that one title instead of a fuzzy search. */
+async function resolveQuery(query: string): Promise<TmdbSearchItem[]> {
+  const tmdbMatch = query.match(TMDB_URL_RE);
+  if (tmdbMatch) {
+    const [, kind, idStr] = tmdbMatch;
+    const id = Number(idStr);
+    if (kind === 'tv') {
+      const d = await getShow(id);
+      return [{ id: d.id, media_type: 'tv', name: d.name, poster_path: d.poster_path, first_air_date: d.first_air_date, overview: d.overview }];
+    }
+    const d = await getMovie(id);
+    return [{ id: d.id, media_type: 'movie', title: d.title, poster_path: d.poster_path, release_date: d.release_date, overview: d.overview }];
+  }
+  const imdbMatch = query.match(IMDB_URL_RE);
+  if (imdbMatch) {
+    const { movie_results, tv_results } = await findByImdb(imdbMatch[1]);
+    const hit = tv_results[0] ?? movie_results[0];
+    return hit ? [{ ...hit, media_type: tv_results[0] ? 'tv' : 'movie' }] : [];
+  }
+  return searchMulti(query);
+}
 
 export function SearchPage() {
   const [q, setQ] = useState(() => sessionStorage.getItem('searchQuery') ?? '');
@@ -34,7 +59,7 @@ export function SearchPage() {
     const t = setTimeout(async () => {
       setLoading(true);
       try {
-        const r = await searchMulti(query);
+        const r = await resolveQuery(query);
         cache.set(query, r);
         if (!cancelled) setResults(r);
       } catch (e) {

@@ -153,6 +153,7 @@ export function ShowPage({ id }: { id: number }) {
             <ProgressBar value={p.seen} max={p.aired} tone={barTone(tracked.status)} />
             <span className="muted small">
               {p.seen}/{p.aired} watched
+              {p.seen > 0 && <> · {fmtDuration(minutesFor(show, p.seen))} spent so far</>}
               {p.remaining > 0 && <> · about {fmtDuration(minutesFor(show, p.remaining))} left</>}
             </span>
           </div>
@@ -277,6 +278,7 @@ function SeasonRow({
         </div>
         <span className="muted small">
           {seen}/{aired.length}
+          {seen > 0 && ` · ${fmtDuration(minutesFor(show, seen))}`}
         </span>
         <CheckCircle
           checked={aired.length > 0 && seen === aired.length}

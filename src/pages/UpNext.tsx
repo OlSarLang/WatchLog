@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { pauseKey, useStore } from '../store';
-import type { Ep, SeasonSummary, TrackedShow } from '../types';
+import type { Ep, SeasonSummary, TrackedMovie, TrackedShow } from '../types';
 import { bingeSeason, fmtEp, lastWatchedAt, minutesFor, nextUp, progress } from '../lib/episodes';
 import { useSeason } from '../lib/seasonCache';
 import { go } from '../lib/router';
@@ -8,6 +8,7 @@ import { toast } from '../lib/toast';
 import { errMsg, fmtDuration, haptic, plural, todayStr } from '../lib/util';
 import { Empty, Icon, PageHeader, Poster } from '../components/ui';
 import { PirateButton } from '../components/PirateButton';
+import { RandomPickButton, type PickItem } from '../components/RandomPick';
 import { pirateQuery } from '../lib/pirate';
 import { BackupBanner } from '../components/Backup';
 import { SwipeToCheck } from '../components/SwipeToCheck';
@@ -15,6 +16,28 @@ import { PullToRefresh } from '../components/PullToRefresh';
 import { fmtTime } from '../components/PauseEditor';
 import { refreshLibrary } from '../lib/refresh';
 import { useStableList } from '../lib/stableList';
+
+/**
+ * Pool for "Pick something for me" on Up Next: movies on the watchlist, plus any show that's
+ * being watched and has something left to watch. Shows whose next season is ready to binge are
+ * added twice, weighting the pick toward things you could sit down and get through right now.
+ */
+function buildPickPool(shows: Record<number, TrackedShow>, movies: Record<number, TrackedMovie>, watched: Record<number, Record<string, number>>): PickItem[] {
+  const pool: PickItem[] = [];
+  for (const m of Object.values(movies)) {
+    if (m.status !== 'watchlist') continue;
+    pool.push({ kind: 'movie', id: m.id, title: m.title, posterPath: m.posterPath, year: m.year, genres: m.genres });
+  }
+  for (const s of Object.values(shows)) {
+    if (s.status !== 'watching') continue;
+    const w = watched[s.id] ?? {};
+    if (!nextUp(s, w)) continue;
+    const item: PickItem = { kind: 'tv', id: s.id, title: s.name, posterPath: s.posterPath, year: s.year, genres: s.genres };
+    pool.push(item);
+    if (bingeSeason(s, w)) pool.push(item);
+  }
+  return pool;
+}
 
 interface Item {
   show: TrackedShow;
@@ -98,7 +121,9 @@ function Section({ id, title, items }: { id: string; title?: string; items: Item
 
 export function UpNextPage() {
   const shows = useStore((s) => s.shows);
+  const movies = useStore((s) => s.movies);
   const watched = useStore((s) => s.watched);
+  const pickPool = useMemo(() => buildPickPool(shows, movies, watched), [shows, movies, watched]);
 
   const { binge, started, notStarted } = useMemo(() => {
     const items: Item[] = [];
@@ -123,6 +148,7 @@ export function UpNextPage() {
   return (
     <>
       <PageHeader title="Up Next">
+        <RandomPickButton items={pickPool} what="shows & movies" />
         <RefreshButton />
         <button className="icon-btn" onClick={() => go('/history')} aria-label="Watch history" title="Watch history">
           <Icon name="clock" size={21} />

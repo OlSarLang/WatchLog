@@ -11,7 +11,10 @@ import { fmtDuration } from '../lib/util';
 import { getRegion, getRegions, regionName, setRegion } from '../lib/watch';
 import { DEFAULT_PIRATE_URL, getPirateTemplate, setPirateTemplate } from '../lib/pirate';
 import { Icon, KeyForm, PageHeader, Tabs, ThemeSwitcher, type IconName } from '../components/ui';
-import { getApiKey } from '../lib/tmdb';
+import { getApiKey, getLanguages } from '../lib/tmdb';
+import { getLanguage, languageName, setLanguage } from '../lib/language';
+import { refreshLibrary } from '../lib/refresh';
+import { getNotifPref, notificationPermission, requestNotificationPermission, setNotifPref } from '../lib/notifications';
 import { useUnmatched } from '../lib/unmatched';
 import { checkForUpdate, versionLabel } from '../lib/update';
 import { downloadHistoryCsv, downloadLetterboxdCsv, downloadLibraryCsv } from '../lib/exportData';
@@ -84,6 +87,75 @@ function RegionSetting() {
         </select>
       </span>
     </label>
+  );
+}
+
+function LanguageSetting() {
+  const [lang, setLangState] = useState(getLanguage);
+  const [langs, setLangs] = useState<{ code: string; name: string }[]>([]);
+  useEffect(() => {
+    getLanguages().then(setLangs, () => {});
+  }, []);
+  const options = langs.some((l) => l.code === lang) ? langs : [{ code: lang, name: languageName(lang) }, ...langs];
+  return (
+    <label className="row between">
+      <span>Metadata language</span>
+      <span className="select-wrap compact-select">
+        <select
+          value={lang}
+          onChange={(e) => {
+            setLanguage(e.target.value);
+            setLangState(e.target.value);
+            toast(`Titles and details will show in ${languageName(e.target.value)}`);
+            refreshLibrary({ force: true });
+          }}
+        >
+          {options.map((l) => (
+            <option key={l.code} value={l.code}>
+              {l.name}
+            </option>
+          ))}
+        </select>
+      </span>
+    </label>
+  );
+}
+
+function NotifySetting() {
+  const [on, setOn] = useState(getNotifPref);
+  const supported = notificationPermission() !== 'unsupported';
+  return (
+    <div className="stack tight-stack">
+      <label className="row between">
+        <span>Notify me about new episodes</span>
+        <input
+          type="checkbox"
+          checked={on}
+          disabled={!supported}
+          onChange={async (e) => {
+            const want = e.target.checked;
+            if (want) {
+              const granted = await requestNotificationPermission();
+              if (!granted) {
+                toast(
+                  notificationPermission() === 'denied'
+                    ? "Notifications are blocked for this site. Allow them in your browser's site settings."
+                    : "Couldn't enable notifications",
+                );
+                return;
+              }
+            }
+            setNotifPref(want);
+            setOn(want);
+          }}
+        />
+      </label>
+      <p className="muted small">
+        {supported
+          ? "Only while Watchlog is open in a tab or running as an installed app — there's no server here to push a notification once it's fully closed."
+          : "Your browser doesn't support notifications."}
+      </p>
+    </div>
   );
 }
 
@@ -345,6 +417,12 @@ export function ProfilePage() {
           {section === 'settings' && (
             <div className="panel">
               <RegionSetting />
+              <LanguageSetting />
+              <p className="muted small">
+                Shows and movies you reopen pick up the new language right away; the rest of your library catches up as it
+                refreshes in the background.
+              </p>
+              <NotifySetting />
               <PirateSetting />
               <div className="row between">
                 <span>TMDB API key</span>
