@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { episodeRatingKey, pauseKey, ratingKey, seasonRatingKey, useStore } from '../store';
 import { RatingBadge, RatingPanel } from '../components/rating';
 import { WhereToWatch } from '../components/WhereToWatch';
@@ -197,6 +197,7 @@ export function ShowPage({ id }: { id: number }) {
           onToggleSeason={toggleSeason}
           canRate={!!tracked}
           promptProps={promptProps}
+          autoOpen={tracked ? s.season === next?.season : false}
         />
       ))}
 
@@ -249,6 +250,7 @@ function SeasonRow({
   onToggleSeason,
   canRate,
   promptProps,
+  autoOpen,
 }: {
   show: TrackedShow;
   season: SeasonSummary;
@@ -257,8 +259,15 @@ function SeasonRow({
   onToggleSeason: (s: SeasonSummary) => void;
   canRate: boolean;
   promptProps: PromptProps;
+  autoOpen?: boolean;
 }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(!!autoOpen);
+  const rowRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    // Jump straight to the season you're mid-way through, instead of always Season 1.
+    if (autoOpen) rowRef.current?.scrollIntoView({ block: 'start' });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const { episodes, error } = useSeason(show.id, season.season, open);
   const sKey = seasonRatingKey(show.id, season.season);
   const rating = useStore((s) => s.ratings[sKey]);
@@ -267,7 +276,7 @@ function SeasonRow({
   const label = season.name || (season.season === 0 ? 'Specials' : `Season ${season.season}`);
 
   return (
-    <div className="season">
+    <div className="season" ref={rowRef}>
       <div className="season-head" onClick={() => setOpen((o) => !o)}>
         <Icon name="chevron" size={18} className={`chev${open ? ' rot' : ''}`} />
         <div className="grow col">

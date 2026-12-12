@@ -1,9 +1,17 @@
 import { useStore } from '../store';
-import type { TrackedMovie, TrackedShow } from '../types';
+import type { TitleProviders, TrackedMovie, TrackedShow } from '../types';
 import { getApiKey, getMovie, getShow, toTrackedMovie, toTrackedShow } from './tmdb';
 import { DAY, todayStr } from './util';
 import { getRegion } from './region';
-import { notifyNewEpisode } from './notifications';
+import { getMyServices } from './services';
+import { notifyAvailable, notifyNewEpisode } from './notifications';
+
+/** True when `next` carries one of `mine`'s provider ids that `prev` didn't have yet. */
+function newlyAvailable(mine: number[], prev: TitleProviders | undefined, next: TitleProviders | undefined): boolean {
+  if (!mine.length || !next) return false;
+  const had = new Set(prev?.ids ?? []);
+  return next.ids.some((id) => mine.includes(id) && !had.has(id));
+}
 
 let current: Promise<void> | null = null;
 
@@ -29,6 +37,7 @@ export function refreshLibrary(opts: { force?: boolean } = {}): Promise<void> {
 async function run(force: boolean) {
   const now = Date.now();
   const { shows, movies } = useStore.getState();
+  const mine = getMyServices();
 
   const region = getRegion();
   const staleShows = Object.values(shows).filter((s) => {
@@ -59,12 +68,21 @@ async function run(force: boolean) {
         prev?.lastAired && updated.lastAired &&
         (prev.lastAired.season !== updated.lastAired.season || prev.lastAired.episode !== updated.lastAired.episode);
       if (updated.status === 'watching' && changed) notifyNewEpisode(updated);
+      if (updated.status === 'plan' && newlyAvailable(mine, prev?.providers, updated.providers)) {
+        notifyAvailable('tv', updated.id, updated.name, updated.posterPath);
+      }
     }
     useStore.getState().saveShows(list);
   });
-  await inBatches(moviesToRefresh, async (m) => toTrackedMovie(await getMovie(m.id), m.status), (list: TrackedMovie[]) =>
-    useStore.getState().saveMovies(list),
-  );
+  await inBatches(moviesToRefresh, async (m) => toTrackedMovie(await getMovie(m.id), m.status), (list: TrackedMovie[]) => {
+    for (const updated of list) {
+      const prev = movies[updated.id];
+      if (updated.status === 'watchlist' && newlyAvailable(mine, prev?.providers, updated.providers)) {
+        notifyAvailable('movie', updated.id, updated.title, updated.posterPath);
+      }
+    }
+    useStore.getState().saveMovies(list);
+  });
 }
 
 async function inBatches<In, Out>(items: In[], fetchOne: (item: In) => Promise<Out>, save: (list: Out[]) => void, size = 50) {

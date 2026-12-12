@@ -1,11 +1,11 @@
 import { useMemo, useState } from 'react';
 import { pauseKey, useStore } from '../store';
 import type { Ep, SeasonSummary, TrackedMovie, TrackedShow } from '../types';
-import { bingeSeason, fmtEp, lastWatchedAt, minutesFor, nextUp, progress } from '../lib/episodes';
+import { airedInSeason, bingeSeason, fmtEp, lastWatchedAt, minutesFor, nextUp, progress } from '../lib/episodes';
 import { useSeason } from '../lib/seasonCache';
 import { go } from '../lib/router';
 import { toast } from '../lib/toast';
-import { errMsg, fmtDuration, haptic, plural, todayStr } from '../lib/util';
+import { DAY, errMsg, fmtDuration, haptic, plural, todayStr } from '../lib/util';
 import { Empty, Icon, PageHeader, Poster } from '../components/ui';
 import { PirateButton } from '../components/PirateButton';
 import { RandomPickButton, type PickItem } from '../components/RandomPick';
@@ -57,6 +57,19 @@ export function markNext(show: TrackedShow, next: Ep) {
   });
 }
 
+function markBingeSeason(show: TrackedShow, season: SeasonSummary) {
+  const eps = airedInSeason(show, season);
+  if (!eps.length) return;
+  const { setWatched } = useStore.getState();
+  setWatched(show.id, eps, true);
+  haptic();
+  const label = season.name || `Season ${season.season}`;
+  toast(`${show.name} ${label} marked watched`, {
+    label: 'Undo',
+    run: () => setWatched(show.id, eps, false),
+  });
+}
+
 function UpNextCard({ show, next, remaining, binge }: Item) {
   const { episodes } = useSeason(show.id, next.season);
   const ep = episodes?.find((e) => e.episode_number === next.episode);
@@ -84,6 +97,17 @@ function UpNextCard({ show, next, remaining, binge }: Item) {
           <div className="muted small">
             {plural(remaining, 'episode')} left · about {fmtDuration(minutesFor(show, remaining))}
           </div>
+          {binge && (
+            <button
+              className="text-btn left"
+              onClick={(e) => {
+                e.stopPropagation();
+                markBingeSeason(show, binge);
+              }}
+            >
+              Mark whole season watched
+            </button>
+          )}
         </div>
         {/* Ready to binge: search for the whole season pack (S03), not just the first episode */}
         <PirateButton query={binge ? pirateQuery(show.name, { season: binge.season }) : pirateQuery(show.name, { ep: next })} />
@@ -99,6 +123,40 @@ function UpNextCard({ show, next, remaining, binge }: Item) {
         </button>
       </div>
     </SwipeToCheck>
+  );
+}
+
+interface AiringItem {
+  show: TrackedShow;
+  airDate: string;
+  ep: Ep;
+}
+
+function weekdayLabel(dateStr: string): string {
+  const d = new Date(dateStr + 'T00:00:00');
+  const today = new Date(todayStr() + 'T00:00:00');
+  const diffDays = Math.round((d.getTime() - today.getTime()) / DAY);
+  if (diffDays === 0) return 'Today';
+  if (diffDays === 1) return 'Tomorrow';
+  return d.toLocaleDateString(undefined, { weekday: 'short' });
+}
+
+/** Shows you're watching with a next episode airing in the next 7 days — a quick glance, no permission needed. */
+function AiringThisWeek({ items }: { items: AiringItem[] }) {
+  if (!items.length) return null;
+  return (
+    <>
+      <h2 className="section">Airing this week</h2>
+      <div className="airing-strip">
+        {items.map((a) => (
+          <div key={a.show.id} className="airing-card" role="link" onClick={() => go(`/show/${a.show.id}`)}>
+            <Poster path={a.show.posterPath} title={a.show.name} size="w92" />
+            <div className="muted small">{weekdayLabel(a.airDate)}</div>
+            <div className="small">{fmtEp(a.ep.season, a.ep.episode)}</div>
+          </div>
+        ))}
+      </div>
+    </>
   );
 }
 
@@ -124,6 +182,21 @@ export function UpNextPage() {
   const movies = useStore((s) => s.movies);
   const watched = useStore((s) => s.watched);
   const pickPool = useMemo(() => buildPickPool(shows, movies, watched), [shows, movies, watched]);
+
+  const airingThisWeek = useMemo(() => {
+    const today = todayStr();
+    const end = todayStr(new Date(Date.now() + 6 * DAY));
+    const items: AiringItem[] = [];
+    for (const show of Object.values(shows)) {
+      if (show.status !== 'watching') continue;
+      const next = show.nextToAir;
+      if (next?.airDate && next.airDate >= today && next.airDate <= end) {
+        items.push({ show, airDate: next.airDate, ep: { season: next.season, episode: next.episode } });
+      }
+    }
+    items.sort((a, b) => a.airDate.localeCompare(b.airDate));
+    return items;
+  }, [shows]);
 
   const { binge, started, notStarted } = useMemo(() => {
     const items: Item[] = [];
@@ -156,6 +229,7 @@ export function UpNextPage() {
       </PageHeader>
       <PullToRefresh onRefresh={checkForEpisodes} />
       <BackupBanner />
+      <AiringThisWeek items={airingThisWeek} />
       {total === 0 ? (
         <Empty title={Object.keys(shows).length ? "You're all caught up" : 'Nothing here yet'}>
           <p>{Object.keys(shows).length ? 'New episodes of your shows will show up here.' : 'Search for a show to start tracking it.'}</p>

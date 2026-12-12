@@ -2008,6 +2008,28 @@ input[type='text']:focus {
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
+
+/* ---------- airing this week ---------- */
+.airing-strip {
+  display: flex;
+  gap: 12px;
+  overflow-x: auto;
+  margin: 0 -16px;
+  padding: 0 16px 6px;
+  scrollbar-width: none;
+}
+.airing-strip::-webkit-scrollbar {
+  display: none;
+}
+.airing-card {
+  flex: none;
+  width: 92px;
+  text-align: center;
+  cursor: pointer;
+}
+.airing-card .muted.small {
+  margin-top: 6px;
+}
 .person-head {
   display: flex;
   align-items: center;

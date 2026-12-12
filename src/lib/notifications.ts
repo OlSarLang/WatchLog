@@ -49,3 +49,22 @@ export function notifyNewEpisode(show: TrackedShow) {
     /* some browsers throw if permission was revoked mid-session; ignore */
   }
 }
+
+/** A watchlist movie or plan-to-watch show just became streamable on one of "my services". */
+export function notifyAvailable(kind: 'tv' | 'movie', id: number, title: string, posterPath: string | null) {
+  if (!getNotifPref() || !notificationsSupported() || Notification.permission !== 'granted') return;
+  try {
+    const n = new Notification(`Now streaming: ${title}`, {
+      body: 'Just became available on one of your streaming services',
+      icon: img(posterPath, 'w92'),
+      tag: `watchlog-avail-${kind}-${id}`,
+    });
+    n.onclick = () => {
+      window.focus();
+      go(`/${kind}/${id}`);
+      n.close();
+    };
+  } catch {
+    /* ignore */
+  }
+}

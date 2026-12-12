@@ -127,7 +127,7 @@ function NotifySetting() {
   return (
     <div className="stack tight-stack">
       <label className="row between">
-        <span>Notify me about new episodes</span>
+        <span>Notify me about new episodes & availability</span>
         <input
           type="checkbox"
           checked={on}
