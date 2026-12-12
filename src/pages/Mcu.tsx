@@ -2,12 +2,14 @@ import { useEffect, useMemo, useState } from 'react';
 import { ratingKey, useStore } from '../store';
 import { loadMcu, type McuItem } from '../lib/mcu';
 import { progress } from '../lib/episodes';
+import type { ShowStatus } from '../types';
 import { errMsg, fmtDate, todayStr } from '../lib/util';
 import { Empty, Icon, PageHeader, Poster, ProgressBar, Spinner, Tabs } from '../components/ui';
 import { RatingBadge } from '../components/rating';
 import { QuickWatchButton } from '../components/QuickWatch';
 import { useStableList } from '../lib/stableList';
 import { TileSizeButton } from '../components/TileSizeButton';
+import { barTone } from './Library';
 
 type Tab = 'released' | 'upcoming';
 type Kind = 'all' | 'movie' | 'tv';
@@ -58,6 +60,7 @@ export function McuPage({ from }: { from?: 'tv' | 'movie' }) {
         let seen = false;
         let inList = false;
         let prog: { seen: number; aired: number } | null = null;
+        let status: ShowStatus | undefined;
         if (i.kind === 'movie') {
           const m = movies[i.id];
           inList = !!m;
@@ -68,10 +71,11 @@ export function McuPage({ from }: { from?: 'tv' | 'movie' }) {
           if (s) {
             const p = progress(s, watched[s.id]);
             prog = p;
+            status = s.status;
             seen = s.status === 'finished' || (p.aired > 0 && p.remaining === 0);
           }
         }
-        return { ...i, seen, inList, prog, released: !!i.date && i.date <= today };
+        return { ...i, seen, inList, prog, status, released: !!i.date && i.date <= today };
       });
     const released = items.filter((i) => i.released).sort((a, b) => a.date!.localeCompare(b.date!));
     const upcoming = items
@@ -150,11 +154,11 @@ export function McuPage({ from }: { from?: 'tv' | 'movie' }) {
                       </>
                     }
                   />
-                  {i.prog && !i.seen && <ProgressBar value={i.prog.seen} max={i.prog.aired} />}
+                  {i.prog && <ProgressBar value={i.prog.seen} max={i.prog.aired} tone={i.status && barTone(i.status)} />}
                   <div className="tile-title">{i.title}</div>
                   <div className="muted small">
                     <span className={`badge ${i.kind === 'tv' ? 'tv' : 'movie'}`}>{i.kind === 'tv' ? 'TV' : 'Movie'}</span>{' '}
-                    {tab === 'released' ? i.date!.slice(0, 4) : i.date ? fmtDate(i.date) : 'TBA'}
+                    {i.prog ? `${i.prog.seen}/${i.prog.aired} episodes` : tab === 'released' ? i.date!.slice(0, 4) : i.date ? fmtDate(i.date) : 'TBA'}
                   </div>
                 </a>
               ))}

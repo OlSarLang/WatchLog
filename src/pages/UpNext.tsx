@@ -114,7 +114,7 @@ function UpNextCard({ show, next, remaining, binge }: Item) {
               markBingeSeason(show, binge);
             }}
           >
-            <Icon name="check" size={18} /> Binged!
+            Binged!
           </button>
         ) : (
           <button
