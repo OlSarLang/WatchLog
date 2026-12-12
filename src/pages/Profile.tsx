@@ -11,6 +11,7 @@ import { fmtDuration } from '../lib/util';
 import { getRegion, getRegions, regionName, setRegion } from '../lib/watch';
 import { DEFAULT_PIRATE_URL, getPirateTemplate, setPirateTemplate } from '../lib/pirate';
 import { Icon, KeyForm, PageHeader, Tabs, ThemeSwitcher, type IconName } from '../components/ui';
+import { useThemePref, type ThemePref } from '../lib/theme';
 import { getApiKey, getLanguages } from '../lib/tmdb';
 import { getLanguage, languageName, setLanguage } from '../lib/language';
 import { refreshLibrary } from '../lib/refresh';
@@ -82,6 +83,26 @@ function RegionSetting() {
           {options.map((r) => (
             <option key={r.code} value={r.code}>
               {r.name}
+            </option>
+          ))}
+        </select>
+      </span>
+    </label>
+  );
+}
+
+const THEME_LABELS: Record<ThemePref, string> = { system: 'Match device', light: 'Light', dark: 'Dark' };
+
+function ThemeSetting() {
+  const [pref, setPref] = useThemePref();
+  return (
+    <label className="row between">
+      <span>Appearance</span>
+      <span className="select-wrap compact-select">
+        <select value={pref} onChange={(e) => setPref(e.target.value as ThemePref)}>
+          {(Object.keys(THEME_LABELS) as ThemePref[]).map((id) => (
+            <option key={id} value={id}>
+              {THEME_LABELS[id]}
             </option>
           ))}
         </select>
@@ -416,6 +437,7 @@ export function ProfilePage() {
 
           {section === 'settings' && (
             <div className="panel">
+              <ThemeSetting />
               <RegionSetting />
               <LanguageSetting />
               <p className="muted small">
