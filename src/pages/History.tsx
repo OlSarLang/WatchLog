@@ -162,7 +162,7 @@ export function HistoryPage() {
       </div>
 
       {!days.length ? (
-        <Empty title="Nothing yet">
+        <Empty title="Nothing yet" icon="clock">
           <p>{mode === 'watched' ? 'Episodes and movies you mark as watched show up here, by day.' : 'Shows and movies you add show up here, by day.'}</p>
         </Empty>
       ) : (

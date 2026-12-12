@@ -65,7 +65,7 @@ export function DiscoverGrid({ kind }: { kind: 'tv' | 'movie' }) {
 
   if (!mine.length) {
     return (
-      <Empty title="Pick your streaming services first">
+      <Empty title="Pick your streaming services first" icon="monitor">
         <p>Choose what you're subscribed to so this can show what's popular on them.</p>
         <button className="btn primary" onClick={() => go('/profile')}>
           Open Profile
@@ -81,7 +81,7 @@ export function DiscoverGrid({ kind }: { kind: 'tv' | 'movie' }) {
     );
   }
   if (!data) return <Spinner />;
-  if (data.items.length === 0) return <Empty title="Nothing found" />;
+  if (data.items.length === 0) return <Empty title="Nothing found" icon="search" />;
 
   return (
     <>

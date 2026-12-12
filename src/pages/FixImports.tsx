@@ -16,7 +16,7 @@ export function FixImportsPage() {
     <>
       <PageHeader title="Fix imports" showBack search={false} />
       {!items.length ? (
-        <Empty title="Nothing to fix">
+        <Empty title="Nothing to fix" icon="check">
           <p>Everything from your imports was matched. 🎉</p>
         </Empty>
       ) : (

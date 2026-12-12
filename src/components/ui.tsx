@@ -174,10 +174,22 @@ export function Poster({
   badge?: ReactNode;
 }) {
   const [failed, setFailed] = useState(false);
+  const [loaded, setLoaded] = useState(false);
   const src = img(path, size);
   return (
     <div className="poster">
-      {src && !failed ? <img src={src} alt="" loading="lazy" onError={() => setFailed(true)} /> : <span>{title}</span>}
+      {src && !failed ? (
+        <img
+          src={src}
+          alt=""
+          loading="lazy"
+          className={loaded ? 'loaded' : ''}
+          onLoad={() => setLoaded(true)}
+          onError={() => setFailed(true)}
+        />
+      ) : (
+        <span>{title}</span>
+      )}
       {badge}
     </div>
   );
@@ -286,9 +298,10 @@ export function McuButton({ kind }: { kind: 'tv' | 'movie' }) {
   );
 }
 
-export function Empty({ title, children }: { title: string; children?: ReactNode }) {
+export function Empty({ title, icon = 'film', children }: { title: string; icon?: IconName; children?: ReactNode }) {
   return (
     <div className="empty">
+      <Icon name={icon} size={32} className="empty-icon" />
       <h2>{title}</h2>
       {children}
     </div>

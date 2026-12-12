@@ -76,7 +76,7 @@ const uniqueGenres = (items: { genres?: string[] }[]) => [...new Set(items.flatM
 
 function NoMatches({ onClear }: { onClear: () => void }) {
   return (
-    <Empty title="Nothing matches your filters">
+    <Empty title="Nothing matches your filters" icon="filter">
       <button className="btn" onClick={onClear}>
         Clear filters
       </button>
@@ -336,7 +336,7 @@ export function ShowsPage() {
             narrowed ? (
               <NoMatches onClear={clearAll} />
             ) : (
-              <Empty title={`No ${SHOW_TAB_LABELS[filter].toLowerCase()} shows`}>
+              <Empty title={`No ${SHOW_TAB_LABELS[filter].toLowerCase()} shows`} icon="tv">
                 <p>{EMPTY_TEXT[filter]}</p>
               </Empty>
             )
@@ -487,7 +487,7 @@ export function MoviesPage() {
             narrowed ? (
               <NoMatches onClear={clearAll} />
             ) : (
-              <Empty title={tab === 'watchlist' ? 'Your watchlist is empty' : 'No watched movies yet'}>
+              <Empty title={tab === 'watchlist' ? 'Your watchlist is empty' : 'No watched movies yet'} icon={tab === 'watchlist' ? 'bookmark' : 'film'}>
                 <p>Use search to find movies.</p>
               </Empty>
             )

@@ -115,7 +115,7 @@ export function McuPage({ from }: { from?: 'tv' | 'movie' }) {
       </div>
 
       {error && !data ? (
-        <Empty title="Couldn't load the MCU list">
+        <Empty title="Couldn't load the MCU list" icon="shield">
           <p>{error}</p>
         </Empty>
       ) : !view ? (

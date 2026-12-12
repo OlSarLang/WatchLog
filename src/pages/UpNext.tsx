@@ -255,7 +255,7 @@ export function UpNextPage() {
           <BackupBanner />
           <Forgotten items={forgotten} />
           {total === 0 ? (
-            <Empty title={Object.keys(shows).length ? "You're all caught up" : 'Nothing here yet'}>
+            <Empty title={Object.keys(shows).length ? "You're all caught up" : 'Nothing here yet'} icon={Object.keys(shows).length ? 'check' : 'search'}>
               <p>{Object.keys(shows).length ? 'New episodes of your shows will show up here.' : 'Search for a show to start tracking it.'}</p>
               <button className="btn primary" onClick={() => go('/search')}>
                 <Icon name="search" size={18} /> Find a show

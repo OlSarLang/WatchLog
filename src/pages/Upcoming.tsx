@@ -105,7 +105,7 @@ export function UpcomingList() {
     return (
       <>
         <AiringThisWeek items={airingThisWeek} />
-        <Empty title="Nothing scheduled">
+        <Empty title="Nothing scheduled" icon="calendar">
           <p>Air dates for new episodes of your shows, and release dates for movies on your watchlist, will show up here.</p>
         </Empty>
       </>
