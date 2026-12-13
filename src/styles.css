@@ -2908,6 +2908,20 @@ svg.spin {
 .sync-choice svg {
   color: var(--accent-fg);
 }
+.lan-choice {
+  flex-direction: row;
+  text-align: left;
+  width: 100%;
+  margin-bottom: 14px;
+}
+.lan-choice svg {
+  flex: none;
+}
+.lan-choice .grow {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
 .sync-code-form label {
   font-weight: 600;
 }

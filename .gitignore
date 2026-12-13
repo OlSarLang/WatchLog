@@ -2,3 +2,7 @@ node_modules
 dist
 dev-dist
 *.local
+server/cert.pem
+server/key.pem
+server/cert_ip.txt
+server/__pycache__

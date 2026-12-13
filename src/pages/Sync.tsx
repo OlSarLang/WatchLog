@@ -13,12 +13,20 @@ import {
   type RememberedDevice,
   type SyncState,
 } from '../lib/p2pSync';
+import { hostLanSync, joinLanSync, lanQrText, parseLanCode, type LanSyncState } from '../lib/lanSync';
 import { go } from '../lib/router';
 import { toast } from '../lib/toast';
 import { DAY, haptic } from '../lib/util';
 import { Icon, PageHeader, Spinner } from '../components/ui';
 
-type Mode = { kind: 'choose' } | { kind: 'host' } | { kind: 'scan' } | { kind: 'join'; code: string } | { kind: 'resync'; device: RememberedDevice };
+type Mode =
+  | { kind: 'choose' }
+  | { kind: 'host' }
+  | { kind: 'lanHost' }
+  | { kind: 'scan' }
+  | { kind: 'join'; code: string }
+  | { kind: 'lanJoin'; code: string; host: string }
+  | { kind: 'resync'; device: RememberedDevice };
 
 /**
  * Sync this device with another one: one shows a QR code, the other scans it (or types the code).
@@ -27,13 +35,13 @@ type Mode = { kind: 'choose' } | { kind: 'host' } | { kind: 'scan' } | { kind: '
 export function SyncPage({ code, onboarding, onKey }: { code?: string; onboarding?: boolean; onKey?: () => void }) {
   const initial = code ? parseCode(code) : null;
   const [mode, setMode] = useState<Mode>(initial ? { kind: 'join', code: initial } : { kind: 'choose' });
-  const [state, setState] = useState<SyncState | null>(null);
+  const [state, setState] = useState<LanSyncState | null>(null);
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
-    if (mode.kind !== 'host' && mode.kind !== 'join' && mode.kind !== 'resync') return;
+    if (mode.kind !== 'host' && mode.kind !== 'join' && mode.kind !== 'resync' && mode.kind !== 'lanHost' && mode.kind !== 'lanJoin') return;
     setState(null);
-    const onState = (s: SyncState) => {
+    const onState = (s: LanSyncState) => {
       setState(s);
       if (s.phase === 'done') {
         haptic();
@@ -43,6 +51,8 @@ export function SyncPage({ code, onboarding, onKey }: { code?: string; onboardin
     };
     if (mode.kind === 'host') return hostSync(onState);
     if (mode.kind === 'join') return joinSync(mode.code, onState);
+    if (mode.kind === 'lanHost') return hostLanSync(onState);
+    if (mode.kind === 'lanJoin') return joinLanSync(mode.code, mode.host, onState);
     return quickResync(mode.device, onState);
   }, [mode, attempt]);
 
@@ -98,6 +108,17 @@ export function SyncPage({ code, onboarding, onKey }: { code?: string; onboardin
     body = (
       <div className="panel sync-result">
         <p className="error">{state.error}</p>
+        {state.certUrl && (
+          <>
+            <button className="btn block" onClick={() => window.open(state.certUrl, '_blank')}>
+              Open {state.certUrl}
+            </button>
+            <p className="muted small">
+              If the browser warns the connection isn't private, that's the server's own certificate — click through
+              (Advanced → Continue, or similar) once, then come back and try again.
+            </p>
+          </>
+        )}
         {state.addressTip && <AddressTip />}
         {state.details && (
           <details className="sync-details">
@@ -133,8 +154,17 @@ export function SyncPage({ code, onboarding, onKey }: { code?: string; onboardin
       ) : (
         <Working text={state?.phase === 'syncing' ? 'Syncing…' : 'Getting a code…'} onCancel={reset} />
       );
+  } else if (mode.kind === 'lanHost') {
+    body =
+      state?.phase === 'waiting' && state.code && state.host ? (
+        <LanHostCode code={state.code} host={state.host} onCancel={reset} />
+      ) : (
+        <Working text={state?.phase === 'syncing' ? 'Syncing…' : 'Reaching the local server…'} onCancel={reset} />
+      );
   } else if (mode.kind === 'join') {
     body = <Working text={state?.phase === 'syncing' ? 'Syncing…' : 'Connecting to the other device…'} onCancel={reset} />;
+  } else if (mode.kind === 'lanJoin') {
+    body = <Working text={state?.phase === 'syncing' ? 'Syncing…' : 'Reaching the PC…'} onCancel={reset} />;
   } else if (mode.kind === 'resync') {
     body = (
       <Working
@@ -145,11 +175,29 @@ export function SyncPage({ code, onboarding, onKey }: { code?: string; onboardin
       />
     );
   } else if (mode.kind === 'scan') {
-    body = <Scanner onCode={(c) => setMode({ kind: 'join', code: c })} onCancel={reset} />;
+    body = (
+      <Scanner
+        onCode={(text) => {
+          const lan = parseLanCode(text);
+          if (lan) {
+            setMode({ kind: 'lanJoin', ...lan });
+            return true;
+          }
+          const c = parseCode(text);
+          if (c) {
+            setMode({ kind: 'join', code: c });
+            return true;
+          }
+          return false;
+        }}
+        onCancel={reset}
+      />
+    );
   } else {
     body = (
       <Choose
         onHost={() => setMode({ kind: 'host' })}
+        onLanHost={() => setMode({ kind: 'lanHost' })}
         onScan={() => setMode({ kind: 'scan' })}
         onCode={(c) => setMode({ kind: 'join', code: c })}
         onResync={(device) => setMode({ kind: 'resync', device })}
@@ -177,11 +225,13 @@ export function SyncPage({ code, onboarding, onKey }: { code?: string; onboardin
 
 function Choose({
   onHost,
+  onLanHost,
   onScan,
   onCode,
   onResync,
 }: {
   onHost: () => void;
+  onLanHost: () => void;
   onScan: () => void;
   onCode: (code: string) => void;
   onResync: (device: RememberedDevice) => void;
@@ -211,6 +261,16 @@ function Choose({
           <span className="muted small">Do this on the phone</span>
         </button>
       </div>
+      <button className="panel sync-choice lan-choice" onClick={onLanHost}>
+        <Icon name="monitor" size={26} />
+        <span className="grow left">
+          <b>Use this PC's sync server</b>
+          <span className="muted small">
+            More reliable on the same Wi-Fi. Start it first (see <code>server/start.bat</code>), then do this on the PC
+            and scan with the phone as usual.
+          </span>
+        </span>
+      </button>
       <form className="panel sync-code-form" onSubmit={submit}>
         <label htmlFor="sync-code">No camera? Type the code from the other screen:</label>
         <div className="row">
@@ -313,6 +373,33 @@ function HostCode({ code, onCancel }: { code: string; onCancel: () => void }) {
         camera works too, if you use Watchlog in the browser there rather than as an installed app.
       </p>
       <p className="faint small">Waiting for the other device… The code works for 10 minutes.</p>
+      <button className="btn block" onClick={onCancel}>
+        Cancel
+      </button>
+    </div>
+  );
+}
+
+function LanHostCode({ code, host, onCancel }: { code: string; host: string; onCancel: () => void }) {
+  const [qr, setQr] = useState<string | null>(null);
+  useEffect(() => {
+    let alive = true;
+    import('qrcode')
+      .then((QR) => QR.toDataURL(lanQrText(code, host), { margin: 2, width: 520, errorCorrectionLevel: 'M' }))
+      .then((url) => alive && setQr(url))
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [code, host]);
+  return (
+    <div className="panel sync-host">
+      <div className="sync-qr">{qr ? <img src={qr} alt="QR code for syncing" /> : <Spinner />}</div>
+      <p className="muted small">
+        On your phone, on the same Wi-Fi: open Watchlog → Profile → <b>Sync with another device</b> →{' '}
+        <b>Scan a QR code</b>.
+      </p>
+      <p className="faint small">Waiting for the phone… The code works for 10 minutes.</p>
       <button className="btn block" onClick={onCancel}>
         Cancel
       </button>
@@ -424,7 +511,9 @@ async function openCamera() {
   }
 }
 
-function Scanner({ onCode, onCancel }: { onCode: (code: string) => void; onCancel: () => void }) {
+/** `onCode` gets the raw scanned text and decides what it means (a PeerJS code/link, a local-server
+ * code, or neither); it returns whether it recognized it, so the scanner knows what to tell the user. */
+function Scanner({ onCode, onCancel }: { onCode: (text: string) => boolean; onCancel: () => void }) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const photoRef = useRef<HTMLInputElement>(null);
   const [error, setError] = useState('');
@@ -436,13 +525,11 @@ function Scanner({ onCode, onCancel }: { onCode: (code: string) => void; onCance
 
   const found = (text: string | null) => {
     if (!text) return false;
-    const code = parseCode(text);
-    if (!code) {
+    if (!onCodeRef.current(text)) {
       setWrong(true);
       return false;
     }
     haptic();
-    onCodeRef.current(code);
     return true;
   };
 
