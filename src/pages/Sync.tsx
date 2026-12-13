@@ -489,7 +489,7 @@ async function qrReader(): Promise<(src: HTMLVideoElement | ImageBitmap, maxSide
   const jsQR = (await import('jsqr')).default;
   const canvas = document.createElement('canvas');
   const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
-  return async (src, maxSide = 720) => {
+  return async (src, maxSide = 960) => {
     const sw = src instanceof HTMLVideoElement ? src.videoWidth : src.width;
     const sh = src instanceof HTMLVideoElement ? src.videoHeight : src.height;
     if (!sw) return null;
@@ -501,13 +501,20 @@ async function qrReader(): Promise<(src: HTMLVideoElement | ImageBitmap, maxSide
   };
 }
 
-/** Ask for the back camera; if the browser balks at that, take any camera. */
+/** Ask for the back camera; if the browser balks at that, take any camera. A higher resolution
+ * gives small/distant QR codes more actual pixels to be read from, instead of forcing you to
+ * fill the frame with the code before it resolves. */
 async function openCamera() {
+  const hd = { width: { ideal: 1920 }, height: { ideal: 1080 } };
   try {
-    return await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
+    return await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', ...hd }, audio: false });
   } catch (e) {
     if ((e as Error)?.name === 'AbortError') throw e;
-    return await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+    try {
+      return await navigator.mediaDevices.getUserMedia({ video: hd, audio: false });
+    } catch {
+      return await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+    }
   }
 }
 
