@@ -62,6 +62,40 @@ function ApiKeyView() {
 const DEFAULT_EPISODE_MIN = 40;
 const DEFAULT_MOVIE_MIN = 110;
 
+const RING_R = 42;
+const RING_C = 2 * Math.PI * RING_R;
+
+/** Red at 0%, green at 100%, straight through the hues between. */
+const ringColor = (pct: number) => `hsl(${pct * 1.2}, 70%, 48%)`;
+
+/** A watch-progress ring: "done of total" as a percentage, the border colored by how far along it is. */
+function RingStat({ done, total, label, fmt = (n: number) => n.toLocaleString() }: { done: number; total: number; label: string; fmt?: (n: number) => string }) {
+  const empty = total <= 0;
+  const pct = empty ? 0 : Math.max(0, Math.min(100, Math.round((done / total) * 100)));
+  const offset = RING_C * (1 - pct / 100);
+  return (
+    <div className="ring-stat">
+      <div className="ring-wrap">
+        <svg viewBox="0 0 100 100" className="ring-svg">
+          <circle cx="50" cy="50" r={RING_R} className="ring-track" />
+          {!empty && (
+            <circle
+              cx="50"
+              cy="50"
+              r={RING_R}
+              className="ring-bar"
+              style={{ stroke: ringColor(pct), strokeDasharray: RING_C, strokeDashoffset: offset }}
+            />
+          )}
+        </svg>
+        <div className="ring-value">{empty ? '–' : `${pct}%`}</div>
+      </div>
+      <div className="ring-label">{label}</div>
+      <div className="muted small ring-caption">{empty ? 'Nothing tracked yet' : `${fmt(done)} of ${fmt(total)}`}</div>
+    </div>
+  );
+}
+
 function RegionSetting() {
   const [region, setRegionState] = useState(getRegion);
   const [regions, setRegions] = useState<{ code: string; name: string }[]>([]);
@@ -259,30 +293,33 @@ export function ProfilePage() {
   const [section, setSection] = useStoredChoice<ProfileSection>('watchlog.profileSection', SECTIONS.map((s) => s.id), 'backup');
 
   const stats = useMemo(() => {
-    let episodes = 0;
-    let tvMinutes = 0;
+    let episodesWatched = 0;
+    let tvMinutesWatched = 0;
     for (const [id, eps] of Object.entries(watched)) {
       const n = Object.keys(eps).length;
-      episodes += n;
-      tvMinutes += n * (shows[+id]?.runtime || DEFAULT_EPISODE_MIN);
+      episodesWatched += n;
+      tvMinutesWatched += n * (shows[+id]?.runtime || DEFAULT_EPISODE_MIN);
     }
-    const seenMovies = Object.values(movies).filter((m) => m.status === 'watched');
-    let queueMinutes = 0;
+    // "Left to watch" only counts shows you're actively watching, same scope the old queue stat used
+    // (a huge plan-to-watch backlog shouldn't swamp the ring for a show you've barely started).
+    let episodesRemaining = 0;
+    let tvMinutesRemaining = 0;
     for (const s of Object.values(shows)) {
       if (s.status !== 'watching') continue;
-      queueMinutes += minutesFor(s, progress(s, watched[s.id]).remaining);
+      const remaining = progress(s, watched[s.id]).remaining;
+      episodesRemaining += remaining;
+      tvMinutesRemaining += minutesFor(s, remaining);
     }
-    for (const m of Object.values(movies)) {
-      if (m.status !== 'watchlist') continue;
-      queueMinutes += m.runtime || DEFAULT_MOVIE_MIN;
-    }
+    const seenMovies = Object.values(movies).filter((m) => m.status === 'watched');
+    const watchlistMovies = Object.values(movies).filter((m) => m.status === 'watchlist');
+    const movieMinutesWatched = seenMovies.reduce((sum, m) => sum + (m.runtime || DEFAULT_MOVIE_MIN), 0);
+    const movieMinutesRemaining = watchlistMovies.reduce((sum, m) => sum + (m.runtime || DEFAULT_MOVIE_MIN), 0);
     return {
-      episodes,
-      tvMinutes,
       shows: Object.keys(shows).length,
-      movies: seenMovies.length,
-      movieMinutes: seenMovies.reduce((sum, m) => sum + (m.runtime || DEFAULT_MOVIE_MIN), 0),
-      queueMinutes,
+      episodes: { done: episodesWatched, total: episodesWatched + episodesRemaining },
+      movies: { done: seenMovies.length, total: seenMovies.length + watchlistMovies.length },
+      tvTime: { done: tvMinutesWatched, total: tvMinutesWatched + tvMinutesRemaining },
+      movieTime: { done: movieMinutesWatched, total: movieMinutesWatched + movieMinutesRemaining },
     };
   }, [shows, movies, watched]);
 
@@ -301,26 +338,10 @@ export function ProfilePage() {
       </PageHeader>
 
       <div className="stat-grid">
-        <div className="stat">
-          <div className="value">{fmtDuration(stats.tvMinutes)}</div>
-          <div className="label">TV time</div>
-        </div>
-        <div className="stat">
-          <div className="value">{stats.episodes.toLocaleString()}</div>
-          <div className="label">Episodes watched</div>
-        </div>
-        <div className="stat">
-          <div className="value">{fmtDuration(stats.movieMinutes)}</div>
-          <div className="label">Movie time</div>
-        </div>
-        <div className="stat">
-          <div className="value">{stats.movies.toLocaleString()}</div>
-          <div className="label">Movies watched</div>
-        </div>
-        <div className="stat">
-          <div className="value">{fmtDuration(stats.queueMinutes)}</div>
-          <div className="label">Time left in your queue</div>
-        </div>
+        <RingStat done={stats.episodes.done} total={stats.episodes.total} label="Episodes" />
+        <RingStat done={stats.movies.done} total={stats.movies.total} label="Movies" />
+        <RingStat done={stats.tvTime.done} total={stats.tvTime.total} label="TV time" fmt={fmtDuration} />
+        <RingStat done={stats.movieTime.done} total={stats.movieTime.total} label="Movie time" fmt={fmtDuration} />
       </div>
 
       <div className="profile-layout">
