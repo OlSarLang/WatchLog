@@ -673,11 +673,6 @@ a.provider:active img {
   box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.55), 0 2px 8px rgba(0, 0, 0, 0.5);
   transition: transform 0.1s, background 0.15s;
 }
-.quick-watch.on {
-  background: var(--accent);
-  color: var(--accent-ink);
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
-}
 /* Show status tones (see showTone() in lib/episodes.ts) — the bar below uses the same colors. */
 .quick-watch.caughtup {
   background: var(--accent);

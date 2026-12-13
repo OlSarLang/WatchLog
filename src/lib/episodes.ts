@@ -110,12 +110,17 @@ export function earlierUnwatched(show: TrackedShow, watched: Record<string, numb
   return out;
 }
 
-/** Did a new episode of this show air today that you haven't watched yet? (For the dot on Up Next.) */
+/**
+ * Did a new episode of this show air today, and is it the very next thing to watch (not buried
+ * behind older unwatched episodes)? Matches the "New today" tag shown on its Up Next card exactly,
+ * so the count on the nav icon always corresponds to a tag you can actually find on that page.
+ */
 export function newToday(show: TrackedShow, watched: Record<string, number> = {}, today: string) {
   if (show.status !== 'watching') return false;
-  return [show.lastAired, show.nextToAir].some(
-    (e) => !!e && e.airDate === today && e.season > 0 && !watched[epKey(e.season, e.episode)],
-  );
+  const last = show.lastAired;
+  if (!last || last.airDate !== today || last.season === 0) return false;
+  const next = nextUp(show, watched);
+  return !!next && next.season === last.season && next.episode === last.episode;
 }
 
 /** Typical episode length when TMDB doesn't say. */

@@ -81,13 +81,13 @@ export function DiscoverGrid({ kind }: { kind: 'tv' | 'movie' }) {
     );
   }
   if (!data) return <Spinner />;
-  if (data.items.length === 0) return <Empty title="Nothing found" icon="search" />;
+  const items = data.items.filter((i) => !isTracked(i));
+  if (items.length === 0) return <Empty title="Nothing found" icon="search" />;
 
   return (
     <>
       <div className="grid">
-        {data.items.map((i) => {
-          const tracked = isTracked(i);
+        {items.map((i) => {
           const busy = adding.has(i.id);
           return (
             <a key={`${i.kind}${i.id}`} className="tile" href={`#/${i.kind === 'tv' ? 'show' : 'movie'}/${i.id}`}>
@@ -95,24 +95,18 @@ export function DiscoverGrid({ kind }: { kind: 'tv' | 'movie' }) {
                 path={i.poster}
                 title={i.title}
                 badge={
-                  tracked ? (
-                    <span className="quick-watch on" aria-label="Already added">
-                      <Icon name="check" size={18} />
-                    </span>
-                  ) : (
-                    <button
-                      className="quick-watch"
-                      disabled={busy}
-                      aria-label={`Add ${i.title}`}
-                      onClick={(e) => {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        add(i);
-                      }}
-                    >
-                      <Icon name="plus" size={18} />
-                    </button>
-                  )
+                  <button
+                    className="quick-watch"
+                    disabled={busy}
+                    aria-label={`Add ${i.title}`}
+                    onClick={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      add(i);
+                    }}
+                  >
+                    <Icon name="plus" size={18} />
+                  </button>
                 }
               />
               <div className="tile-title">{i.title}</div>

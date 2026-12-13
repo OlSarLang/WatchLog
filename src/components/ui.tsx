@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } 
 import { img, setApiKey, tmdb, TmdbError } from '../lib/tmdb';
 import { dismissToast, useToasts } from '../lib/toast';
 import { back, go } from '../lib/router';
-import { errMsg, todayStr } from '../lib/util';
+import { errMsg, plural, todayStr } from '../lib/util';
 import { useStore } from '../store';
 import { newToday } from '../lib/episodes';
 import { useThemePref, type ThemePref } from '../lib/theme';
@@ -357,7 +357,12 @@ export function TopNav({ active }: { active: string }) {
     <nav className="top-nav">
       <div className="inner">
         {TABS.map((t) => (
-          <a key={t.route} href={t.href} className={active === t.route ? 'active' : ''}>
+          <a
+            key={t.route}
+            href={t.href}
+            className={active === t.route ? 'active' : ''}
+            title={t.route === 'upnext' && newCount > 0 ? `${plural(newCount, 'show')} with a new episode out today` : undefined}
+          >
             <span className="nav-icon">
               <Icon name={t.icon} size={24} />
               {t.route === 'upnext' && newCount > 0 && (
