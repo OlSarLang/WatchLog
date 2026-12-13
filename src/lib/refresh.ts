@@ -1,10 +1,10 @@
 import { useStore } from '../store';
-import type { TitleProviders, TrackedMovie, TrackedShow } from '../types';
-import { getApiKey, getMovie, getShow, toTrackedMovie, toTrackedShow } from './tmdb';
+import type { FollowedPerson, TitleProviders, TrackedMovie, TrackedShow } from '../types';
+import { getApiKey, getMovie, getPerson, getShow, toTrackedMovie, toTrackedShow } from './tmdb';
 import { DAY, todayStr } from './util';
 import { getRegion } from './region';
 import { getMyServices } from './services';
-import { notifyAvailable, notifyNewEpisode } from './notifications';
+import { notifyAvailable, notifyNewCredit, notifyNewEpisode, notifyReleased, notifyRenewed } from './notifications';
 
 /** True when `next` carries one of `mine`'s provider ids that `prev` didn't have yet. */
 function newlyAvailable(mine: number[], prev: TitleProviders | undefined, next: TitleProviders | undefined): boolean {
@@ -34,10 +34,49 @@ export function refreshLibrary(opts: { force?: boolean } = {}): Promise<void> {
  * force (pull to refresh): re-fetch every show you're watching right now, however
  * fresh its data is, so a new episode shows up straight away.
  */
+/** A watchlist movie's cinema/digital (or, lacking those, general release) date lands on today. */
+function checkMovieReleases(movies: Record<number, TrackedMovie>) {
+  const today = todayStr();
+  for (const m of Object.values(movies)) {
+    if (m.status !== 'watchlist') continue;
+    const r = m.releases;
+    if (r?.cinema === today) notifyReleased(m.id, m.title, m.posterPath, 'cinema', 'In cinemas today');
+    if (r?.digital === today) notifyReleased(m.id, m.title, m.posterPath, 'digital', 'Streaming, rental & purchase today');
+    if (!r?.cinema && !r?.digital && m.releaseDate === today) notifyReleased(m.id, m.title, m.posterPath, 'release', 'Out today');
+  }
+}
+
+/** Re-fetch each followed person's filmography and notify about any credit that's new since you followed (or last checked). */
+async function checkFollowedPeople() {
+  const { people } = useStore.getState();
+  const stale = Object.values(people).filter((p) => Date.now() - p.fetchedAt > DAY);
+  for (const p of stale) {
+    let fresh;
+    try {
+      fresh = await getPerson(p.id);
+    } catch {
+      continue; // offline, or removed from TMDB; try again next time
+    }
+    const known = new Set(p.knownCredits);
+    const newCredits = fresh.credits.filter((c) => !known.has(`${c.kind}:${c.id}`));
+    for (const c of newCredits) notifyNewCredit(fresh, c);
+    const patch: Partial<FollowedPerson> = {
+      name: fresh.name,
+      profilePath: fresh.profilePath,
+      knownCredits: [...new Set([...p.knownCredits, ...fresh.credits.map((c) => `${c.kind}:${c.id}`)])],
+      fetchedAt: Date.now(),
+    };
+    useStore.getState().setFollowedPerson(p.id, patch);
+  }
+}
+
 async function run(force: boolean) {
   const now = Date.now();
   const { shows, movies } = useStore.getState();
   const mine = getMyServices();
+
+  checkMovieReleases(movies);
+  await checkFollowedPeople();
 
   const region = getRegion();
   const staleShows = Object.values(shows).filter((s) => {
@@ -64,10 +103,15 @@ async function run(force: boolean) {
   await inBatches(staleShows, async (s) => toTrackedShow(await getShow(s.id), s.status), (list: TrackedShow[]) => {
     for (const updated of list) {
       const prev = shows[updated.id];
-      const changed =
+      const lastAiredChanged =
         prev?.lastAired && updated.lastAired &&
         (prev.lastAired.season !== updated.lastAired.season || prev.lastAired.episode !== updated.lastAired.episode);
-      if (updated.status === 'watching' && changed) notifyNewEpisode(updated);
+      // Wasn't scheduled before, now is: a renewal just got announced.
+      const justScheduled = !prev?.nextToAir && !!updated.nextToAir;
+      if (updated.status === 'watching' && lastAiredChanged) notifyNewEpisode(updated);
+      else if ((updated.status === 'finished' || updated.status === 'dropped') && (lastAiredChanged || justScheduled)) {
+        notifyRenewed(updated);
+      }
       if (updated.status === 'plan' && newlyAvailable(mine, prev?.providers, updated.providers)) {
         notifyAvailable('tv', updated.id, updated.name, updated.posterPath);
       }

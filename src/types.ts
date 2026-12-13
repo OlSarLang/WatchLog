@@ -110,6 +110,20 @@ export interface PausePoint {
   at: number;
 }
 
+/**
+ * An actor/director you're following for new releases. `knownCredits` are "tv:<id>"/"movie:<id>"
+ * keys of every credit seen so far (captured in full when you follow, so the back catalog never
+ * notifies) — anything that shows up later and isn't in there is new, and gets a notification.
+ */
+export interface FollowedPerson {
+  id: number;
+  name: string;
+  profilePath: string | null;
+  followedAt: number;
+  knownCredits: string[];
+  fetchedAt: number;
+}
+
 export interface AppData {
   shows: Record<number, TrackedShow>;
   movies: Record<number, TrackedMovie>;
@@ -118,4 +132,5 @@ export interface AppData {
   lists: Record<string, CustomList>;
   notes: Record<string, Note>;
   paused: Record<string, PausePoint>;
+  people: Record<number, FollowedPerson>;
 }

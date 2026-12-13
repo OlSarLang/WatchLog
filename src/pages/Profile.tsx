@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useStore } from '../store';
 import { canShareFiles, downloadBackup, emailBackup, importBackupFile, shareBackup } from '../lib/backup';
 import { lastBackupText } from '../components/Backup';
-import { ListManager } from '../components/Lists';
+import { FollowedPeople, ListManager } from '../components/Lists';
 import { FolderSyncSetting } from '../components/FolderSync';
 import { MyServicesPicker } from '../components/MyServices';
 import { toast } from '../lib/toast';
@@ -149,7 +149,7 @@ function NotifySetting() {
   return (
     <div className="stack tight-stack">
       <label className="row between">
-        <span>Notify me about new episodes & availability</span>
+        <span>Notify me about new episodes, releases & people I follow</span>
         <input
           type="checkbox"
           checked={on}
@@ -450,9 +450,16 @@ export function ProfilePage() {
           )}
 
           {section === 'lists' && (
-            <div className="panel">
-              <ListManager />
-            </div>
+            <>
+              <h2 className="section">Lists</h2>
+              <div className="panel">
+                <ListManager />
+              </div>
+              <h2 className="section">Following</h2>
+              <div className="panel">
+                <FollowedPeople />
+              </div>
+            </>
           )}
 
           {section === 'streaming' && (

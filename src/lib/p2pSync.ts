@@ -195,7 +195,7 @@ export function diffSummary(before: AppData, after: AppData) {
     shows: Math.max(0, count(after.shows) - count(before.shows)),
     movies: Math.max(0, count(after.movies) - count(before.movies)),
     episodes: Math.max(0, countEps(after.watched) - countEps(before.watched)),
-    other: ['ratings', 'lists', 'notes', 'paused'].reduce(
+    other: ['ratings', 'lists', 'notes', 'paused', 'people'].reduce(
       (a, k) => a + Math.max(0, count(after[k as keyof AppData]) - count(before[k as keyof AppData])),
       0,
     ),

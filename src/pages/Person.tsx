@@ -3,12 +3,13 @@ import { ratingKey, useStore } from '../store';
 import { getPerson, img, type Person } from '../lib/tmdb';
 import { progress } from '../lib/episodes';
 import { errMsg, fmtDate, todayStr } from '../lib/util';
-import { Empty, PageHeader, Poster, ProgressBar, Spinner } from '../components/ui';
+import { Empty, Icon, PageHeader, Poster, ProgressBar, Spinner } from '../components/ui';
 import { RatingBadge } from '../components/rating';
 import { QuickWatchButton } from '../components/QuickWatch';
 import { initials } from '../components/CastRow';
 import { useStableList } from '../lib/stableList';
 import { TileSizeButton } from '../components/TileSizeButton';
+import { toast } from '../lib/toast';
 
 type Kind = 'all' | 'movie' | 'tv';
 type Order = 'popular' | 'newest';
@@ -25,6 +26,7 @@ export function PersonPage({ id }: { id: number }) {
   const movies = useStore((s) => s.movies);
   const watched = useStore((s) => s.watched);
   const ratings = useStore((s) => s.ratings);
+  const followed = useStore((s) => s.people[id]);
 
   useEffect(() => {
     if (cache.has(id)) return;
@@ -104,6 +106,23 @@ export function PersonPage({ id }: { id: number }) {
               You've seen <b>{view.seenCount}</b> of their titles
             </div>
           )}
+          <button
+            className={`btn small follow-btn${followed ? ' active' : ''}`}
+            onClick={() => {
+              if (followed) {
+                useStore.getState().unfollowPerson(id);
+                toast(`Unfollowed ${person!.name}`);
+              } else {
+                useStore.getState().followPerson(
+                  { id: person!.id, name: person!.name, profilePath: person!.profilePath },
+                  person!.credits.map((c) => `${c.kind}:${c.id}`),
+                );
+                toast(`Following ${person!.name} — you'll be notified about new projects`);
+              }
+            }}
+          >
+            <Icon name="user" size={16} /> {followed ? 'Following' : 'Follow'}
+          </button>
         </div>
       </div>
       {person.biography && (

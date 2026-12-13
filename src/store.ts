@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { createJSONStorage, persist, type StateStorage } from 'zustand/middleware';
 import { del, get, set as idbSet } from 'idb-keyval';
-import type { AppData, CustomList, Ep, MovieStatus, Rating, ShowStatus, TrackedMovie, TrackedShow } from './types';
+import type { AppData, CustomList, Ep, FollowedPerson, MovieStatus, Rating, ShowStatus, TrackedMovie, TrackedShow } from './types';
 import { epKey, isEnded, nextUp } from './lib/episodes';
 
 // IndexedDB has far more room than localStorage, which matters for big TV Time imports.
@@ -42,6 +42,11 @@ interface State extends AppData {
   /** Replace everything (used by Undo after a backup import). */
   replaceAll: (data: AppData) => void;
   merge: (data: AppData) => void;
+  /** Follow a person for new-release notifications. `creditIds` is their current full filmography ("tv:<id>"/"movie:<id>"), so it never notifies about their back catalog. */
+  followPerson: (p: { id: number; name: string; profilePath: string | null }, creditIds: string[]) => void;
+  unfollowPerson: (id: number) => void;
+  /** Refresh a followed person's known credits after a background check (lib/refresh.ts). */
+  setFollowedPerson: (id: number, patch: Partial<FollowedPerson>) => void;
 }
 
 export function mergeData(cur: AppData, inc: AppData): AppData {
@@ -86,11 +91,23 @@ export function mergeData(cur: AppData, inc: AppData): AppData {
     for (const [k, v] of Object.entries(b)) if (!out[k] || v.at > out[k].at) out[k] = v;
     return out;
   };
-  return { shows, movies, watched, ratings, lists, notes: newer(cur.notes, inc.notes), paused: newer(cur.paused, inc.paused) };
+  // Followed people: same person on both sides -> combine known credits, keep the oldest follow date.
+  const people = { ...(cur.people ?? {}) };
+  for (const p of Object.values(inc.people ?? {})) {
+    const c = people[p.id];
+    people[p.id] = !c
+      ? p
+      : {
+          ...(p.fetchedAt > c.fetchedAt ? p : c),
+          followedAt: Math.min(c.followedAt, p.followedAt),
+          knownCredits: [...new Set([...c.knownCredits, ...p.knownCredits])],
+        };
+  }
+  return { shows, movies, watched, ratings, lists, notes: newer(cur.notes, inc.notes), paused: newer(cur.paused, inc.paused), people };
 }
 
 /** An empty library. */
-export const emptyData = (): AppData => ({ shows: {}, movies: {}, watched: {}, ratings: {}, lists: {}, notes: {}, paused: {} });
+export const emptyData = (): AppData => ({ shows: {}, movies: {}, watched: {}, ratings: {}, lists: {}, notes: {}, paused: {}, people: {} });
 
 /** Just the saved data out of the store (everything that goes into backups and sync). */
 export const pickData = (s: AppData): AppData => ({
@@ -101,6 +118,7 @@ export const pickData = (s: AppData): AppData => ({
   lists: s.lists,
   notes: s.notes,
   paused: s.paused,
+  people: s.people,
 });
 
 /** Copy of a record without the keys that match. Returns the same object if nothing matched. */
@@ -141,6 +159,7 @@ export const useStore = create<State>()(
       lists: {},
       notes: {},
       paused: {},
+      people: {},
       hydrated: false,
 
       saveShows: (list) =>
@@ -304,6 +323,28 @@ export const useStore = create<State>()(
       replaceAll: (data) => set({ ...emptyData(), ...pickData(data) }),
 
       merge: (data) => set((s) => mergeData(s, data)),
+
+      followPerson: (p, creditIds) =>
+        set((s) =>
+          s.people[p.id]
+            ? {}
+            : {
+                people: {
+                  ...s.people,
+                  [p.id]: { id: p.id, name: p.name, profilePath: p.profilePath, followedAt: Date.now(), knownCredits: creditIds, fetchedAt: Date.now() },
+                },
+              },
+        ),
+
+      unfollowPerson: (id) =>
+        set((s) => {
+          const people = { ...s.people };
+          delete people[id];
+          return { people };
+        }),
+
+      setFollowedPerson: (id, patch) =>
+        set((s) => (s.people[id] ? { people: { ...s.people, [id]: { ...s.people[id], ...patch } } } : {})),
 
     }),
     {

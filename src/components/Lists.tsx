@@ -2,6 +2,7 @@ import { useMemo, useState, type FormEvent } from 'react';
 import { useStore } from '../store';
 import { toast } from '../lib/toast';
 import { haptic } from '../lib/util';
+import { img } from '../lib/tmdb';
 import { Icon } from './ui';
 
 /**
@@ -162,6 +163,37 @@ export function ListManager() {
                 label: 'Undo',
                 run: () => useStore.setState((s) => ({ lists: { ...s.lists, [l.id]: l } })),
               });
+            }}
+          >
+            <Icon name="trash" size={18} />
+          </button>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** Profile: people you're following for new-release notifications, with an unfollow button. */
+export function FollowedPeople() {
+  const people = useStore((s) => s.people);
+  const sorted = Object.values(people).sort((a, b) => a.name.localeCompare(b.name));
+  if (!sorted.length) {
+    return <p className="muted small">Not following anyone yet. Open an actor or director's page and tap Follow.</p>;
+  }
+  return (
+    <div className="stack tight-stack">
+      {sorted.map((p) => (
+        <div key={p.id} className="row list-manage-row">
+          <a href={`#/person/${p.id}`} className="row grow follow-row">
+            {p.profilePath ? <img src={img(p.profilePath, 'w92')} alt="" className="follow-avatar" /> : <Icon name="user" size={28} />}
+            <span className="grow">{p.name}</span>
+          </a>
+          <button
+            className="icon-btn danger-text"
+            aria-label={`Unfollow ${p.name}`}
+            onClick={() => {
+              useStore.getState().unfollowPerson(p.id);
+              toast(`Unfollowed ${p.name}`, { label: 'Undo', run: () => useStore.setState((s) => ({ people: { ...s.people, [p.id]: p } })) });
             }}
           >
             <Icon name="trash" size={18} />
