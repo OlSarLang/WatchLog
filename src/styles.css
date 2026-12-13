@@ -90,7 +90,9 @@ main {
 @media (min-width: 1000px) {
   main {
     /* PC keeps the nav at the top (see .top-nav below), so main makes room up there instead. */
-    padding: calc(var(--nav-h) + env(safe-area-inset-top)) 16px calc(env(safe-area-inset-bottom) + 20px);
+    padding: calc(var(--nav-h) + env(safe-area-inset-top)) 24px calc(env(safe-area-inset-bottom) + 20px);
+    /* Phones stay at 760px (plenty for one column); bigger screens get to use a lot more of it. */
+    max-width: min(1500px, 92vw);
   }
 }
 
@@ -229,6 +231,9 @@ ol.tight {
     padding-bottom: 0;
     padding-top: env(safe-area-inset-top);
   }
+  .top-nav .inner {
+    max-width: min(1500px, 92vw);
+  }
 }
 .top-nav .inner {
   max-width: 760px;
@@ -269,6 +274,10 @@ ol.tight {
 @media (min-width: 1000px) {
   .selection-bar {
     bottom: 0;
+  }
+  .selection-bar > .selection-top,
+  .selection-bar > .selection-actions {
+    max-width: min(1500px, 92vw);
   }
 }
 .selection-bar > .selection-top,
@@ -1421,6 +1430,12 @@ a.provider:active img {
   line-height: 1.5;
   margin: 16px 0 0;
 }
+@media (min-width: 1000px) {
+  /* Keep description paragraphs a readable line length even though main is much wider now. */
+  .overview {
+    max-width: 700px;
+  }
+}
 .overview.clamp {
   display: -webkit-box;
   -webkit-line-clamp: 4;
@@ -1631,6 +1646,7 @@ a.provider:active img {
   }
   .profile-content {
     flex: 1;
+    max-width: 640px;
   }
 }
 .panel {
