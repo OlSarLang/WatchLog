@@ -1677,7 +1677,6 @@ a.provider:active img {
   }
   .profile-content {
     flex: 1;
-    max-width: 640px;
   }
 }
 .panel {
