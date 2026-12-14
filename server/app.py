@@ -1,11 +1,14 @@
 """
-Watchlog local sync server.
+Watchlog local server: serves the built app itself (a mirror of the GitHub Pages site, so it
+works even if that's unreachable) and the sync relay, both from your own PC on your own network.
 
-Runs only on your own PC, only while you're actively syncing. It does not store your
-library anywhere permanent: it just holds whatever the two devices hand it, in memory,
-long enough for them to exchange it, then forgets it. Nothing here talks to the internet.
+The sync side runs only while you're actively syncing. It does not store your library anywhere
+permanent: it just holds whatever the two devices hand it, in memory, long enough for them to
+exchange it, then forgets it. Nothing here talks to the internet.
 
 Usage: double-click start.bat, or run `python app.py` after `pip install -r requirements.txt`.
+Needs a built app first — start.bat runs `npm run build` for you; otherwise run it yourself from
+the project root. The mirror only reflects whatever was built last, not live source edits.
 """
 
 import datetime
@@ -15,7 +18,7 @@ import socket
 import time
 from pathlib import Path
 
-from flask import Flask, Response, request, jsonify
+from flask import Flask, Response, request, jsonify, send_from_directory
 from flask_cors import CORS
 
 PORT = 5858
@@ -30,12 +33,28 @@ ALLOWED_ORIGINS = [
 ]
 
 APP_DIR = Path(__file__).resolve().parent
+DIST_DIR = APP_DIR.parent / "dist"
 CERT_FILE = APP_DIR / "cert.pem"
 KEY_FILE = APP_DIR / "key.pem"
 CERT_IP_FILE = APP_DIR / "cert_ip.txt"
 
-app = Flask(__name__)
+# static_url_path="" serves dist's own files (assets/, manifest, sw.js, icons, ...) straight off
+# "/", alongside the API routes below — Flask/Werkzeug matches their fixed prefixes (/ping, /drop/
+# ...) ahead of this catch-all, so there's no conflict. The app uses hash routing (#/show/123),
+# so the server itself never sees those paths — only "/" and real asset files are ever requested.
+app = Flask(__name__, static_folder=str(DIST_DIR) if DIST_DIR.exists() else None, static_url_path="")
 CORS(app, origins=ALLOWED_ORIGINS)
+
+
+@app.get("/")
+def index():
+    if not DIST_DIR.exists():
+        return (
+            "No build found yet. Run `npm run build` in the project root (start.bat does this "
+            "for you), then reload.",
+            503,
+        )
+    return send_from_directory(DIST_DIR, "index.html")
 
 # code -> {"pc": bytes | None, "phone": bytes | None, "created": float}
 drops: dict[str, dict] = {}
@@ -153,7 +172,11 @@ def delete_drop(code):
 if __name__ == "__main__":
     lan_ip = get_lan_ip()
     ensure_cert(lan_ip)
-    print(f"Watchlog sync server running at https://{lan_ip}:{PORT}")
-    print("Open the Sync page in Watchlog on this PC, then scan its QR code with your phone.")
-    print("Leave this window open while you sync. Ctrl+C to stop.")
+    print(f"Watchlog running at https://{lan_ip}:{PORT} (also at https://localhost:{PORT} on this PC)")
+    if DIST_DIR.exists():
+        print("That address loads the app itself too - a local mirror, no GitHub Pages needed.")
+    else:
+        print("No build found yet (no dist/ folder) - the app mirror won't load until you `npm run build`.")
+    print("Open the Sync page there, then scan its QR code with your phone, to sync as usual.")
+    print("Leave this window open while the app/sync server is needed. Ctrl+C to stop.")
     app.run(host="0.0.0.0", port=PORT, ssl_context=(str(CERT_FILE), str(KEY_FILE)), threaded=True)

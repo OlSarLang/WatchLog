@@ -67,6 +67,23 @@ function applyMerged(merged: AppData, theirKey: string | undefined) {
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /**
+ * Figures out which address to talk to the local server on. If this page is itself being served by
+ * that server (the local app mirror, reached via its LAN address), we're already on the right,
+ * already-trusted origin - use it directly rather than asking /ping and hopping to a different
+ * origin the browser never cleared the certificate or CORS for. Otherwise (loaded from GitHub
+ * Pages, or opened via literal localhost) fall back to asking the server what its LAN address is.
+ */
+async function discoverHost(): Promise<string> {
+  const here = typeof location !== 'undefined' ? location : null;
+  if (here && here.port === String(LAN_PORT) && here.hostname !== 'localhost' && here.hostname !== '127.0.0.1') {
+    return here.host;
+  }
+  const r = await fetch(`https://localhost:${LAN_PORT}/ping`);
+  if (!r.ok) throw new Error();
+  return (await r.json()).host as string;
+}
+
+/**
  * PC side: upload this device's library to its own local server, show a QR for the phone to scan,
  * then wait for the phone to hand back the merged result (the phone does the actual merging).
  */
@@ -81,9 +98,7 @@ export function hostLanSync(onState: (s: LanSyncState) => void): () => void {
     set({ phase: 'connecting' });
     let host: string;
     try {
-      const r = await fetch(`https://localhost:${LAN_PORT}/ping`);
-      if (!r.ok) throw new Error();
-      host = (await r.json()).host as string;
+      host = await discoverHost();
     } catch {
       set({
         phase: 'error',
